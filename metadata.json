@@ -1,0 +1,6 @@
+{
+  "name": "মোগলবাসা স্কুল",
+  "description": "Mogolbasa Kindergarten & Garden School mobile-first portal and campus management app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

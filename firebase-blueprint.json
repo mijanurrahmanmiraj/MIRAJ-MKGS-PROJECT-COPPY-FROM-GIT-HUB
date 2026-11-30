@@ -1,0 +1,409 @@
+{
+  "entities": {
+    "UserPortalProfile": {
+      "title": "UserPortalProfile",
+      "description": "Authenticated user portal preferences and profile metadata isolated per user UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Authenticated email address (owner/admin only)."
+        },
+        "portalMode": {
+          "type": "string",
+          "enum": ["STUDENT", "TEACHER", "ADMIN", "GUARDIAN"]
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["BN", "EN"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "portalMode", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin role assignment readable by the admin and managed by Master Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["MASTER_ADMIN", "DIRECTOR", "TEACHER"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "role", "createdAt"]
+    },
+    "SavedPortalRecord": {
+      "title": "SavedPortalRecord",
+      "description": "User-scoped academic note, routine bookmark, or admission inquiry stored under users/{userId}/saved_records.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["NOTE", "ADMISSION", "BOOKMARK", "FEEDBACK"] },
+        "details": { "type": "string" },
+        "className": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "details", "createdAt", "updatedAt"]
+    },
+    "CloudExamRoutine": {
+      "title": "CloudExamRoutine",
+      "description": "Class-wise examination schedule synchronized across the school portal.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "examName": { "type": "string" },
+        "className": { "type": "string" },
+        "section": { "type": "string" },
+        "subjectBn": { "type": "string" },
+        "subjectEn": { "type": "string" },
+        "dateEn": { "type": "string" },
+        "dayEn": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "roomEn": { "type": "string" },
+        "instructions": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "examName",
+        "className",
+        "section",
+        "subjectBn",
+        "subjectEn",
+        "dateEn",
+        "dayEn",
+        "startTime",
+        "endTime",
+        "roomEn",
+        "instructions",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSyllabus": {
+      "title": "CloudSyllabus",
+      "description": "Class-wise and subject-wise curriculum syllabus synchronized in Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "className": { "type": "string" },
+        "subjectBn": { "type": "string" },
+        "subjectEn": { "type": "string" },
+        "term": { "type": "string" },
+        "chaptersBn": { "type": "string" },
+        "chaptersEn": { "type": "string" },
+        "notesBn": { "type": "string" },
+        "notesEn": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "className",
+        "subjectBn",
+        "subjectEn",
+        "term",
+        "chaptersBn",
+        "chaptersEn",
+        "notesBn",
+        "notesEn",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudNotice": {
+      "title": "CloudNotice",
+      "description": "School notice board announcements stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "bodyBn": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "dateEn": { "type": "string" },
+        "categoryBn": { "type": "string" },
+        "categoryEn": { "type": "string" },
+        "urgent": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "titleBn",
+        "titleEn",
+        "bodyBn",
+        "bodyEn",
+        "categoryBn",
+        "categoryEn",
+        "urgent",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudStudent": {
+      "title": "CloudStudent",
+      "description": "Student directory and enrollment record synchronized in Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "nameBn": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "className": { "type": "string" },
+        "section": { "type": "string" },
+        "roll": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "gpa": { "type": "string" },
+        "dateOfBirth": { "type": "string" },
+        "gender": { "type": "string" },
+        "fatherName": { "type": "string" },
+        "motherName": { "type": "string" },
+        "guardianName": { "type": "string" },
+        "emergencyPhone": { "type": "string" },
+        "address": { "type": "string" },
+        "admissionDate": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "Graduated"] },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "studentId", "nameBn", "nameEn", "className", "roll", "bloodGroup", "status", "createdAt", "updatedAt"]
+    },
+    "CloudTeacher": {
+      "title": "CloudTeacher",
+      "description": "Faculty teacher record managed exclusively by Master Admin & Director.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "nameBn": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "subjectBn": { "type": "string" },
+        "subjectEn": { "type": "string" },
+        "qualification": { "type": "string" },
+        "departmentBn": { "type": "string" },
+        "departmentEn": { "type": "string" },
+        "phone": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "nameBn", "nameEn", "subjectBn", "subjectEn", "phone", "createdAt", "updatedAt"]
+    },
+    "CloudResult": {
+      "title": "CloudResult",
+      "description": "Student term examination result synchronized across the portal.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentNameBn": { "type": "string" },
+        "studentNameEn": { "type": "string" },
+        "roll": { "type": "string" },
+        "className": { "type": "string" },
+        "section": { "type": "string" },
+        "examName": { "type": "string" },
+        "subjectMarksJson": { "type": "string" },
+        "totalMarks": { "type": "integer" },
+        "totalFullMarks": { "type": "integer" },
+        "gpa": { "type": "string" },
+        "grade": { "type": "string" },
+        "position": { "type": "string" },
+        "remarksBn": { "type": "string" },
+        "remarksEn": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "studentId", "roll", "className", "examName", "published", "createdAt", "updatedAt"]
+    },
+    "CloudAdmitCard": {
+      "title": "CloudAdmitCard",
+      "description": "Published or draft student exam admit card.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentNameBn": { "type": "string" },
+        "studentNameEn": { "type": "string" },
+        "className": { "type": "string" },
+        "section": { "type": "string" },
+        "roll": { "type": "string" },
+        "examName": { "type": "string" },
+        "examSession": { "type": "string" },
+        "examDateRange": { "type": "string" },
+        "examCenterEn": { "type": "string" },
+        "instructionsEn": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "studentId", "roll", "className", "examName", "published", "createdAt", "updatedAt"]
+    },
+    "CloudBloodDonor": {
+      "title": "CloudBloodDonor",
+      "description": "Consented volunteer blood donor directory entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "nameBn": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "roleBn": { "type": "string" },
+        "roleEn": { "type": "string" },
+        "areaBn": { "type": "string" },
+        "areaEn": { "type": "string" },
+        "phone": { "type": "string" },
+        "available": { "type": "boolean" },
+        "consented": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "nameBn", "bloodGroup", "phone", "available", "consented", "createdAt", "updatedAt"]
+    },
+    "CloudBloodRequest": {
+      "title": "CloudBloodRequest",
+      "description": "Urgent blood request posted by campus users.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "unitsNeeded": { "type": "string" },
+        "hospitalOrArea": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "urgency": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "FULFILLED", "CLOSED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "patientName", "bloodGroup", "unitsNeeded", "hospitalOrArea", "contactPhone", "status", "createdAt"]
+    },
+    "CloudSchoolConfig": {
+      "title": "CloudSchoolConfig",
+      "description": "White-label institutional branding and contact configuration managed by Master Admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "schoolShortNameBn": { "type": "string" },
+        "schoolShortNameEn": { "type": "string" },
+        "schoolFullNameBn": { "type": "string" },
+        "schoolFullNameEn": { "type": "string" },
+        "schoolCodePrefix": { "type": "string" },
+        "locationShortBn": { "type": "string" },
+        "locationShortEn": { "type": "string" },
+        "eiinNumber": { "type": "string" },
+        "establishedYear": { "type": "string" },
+        "bkashNumber": { "type": "string" },
+        "nagadNumber": { "type": "string" },
+        "rocketNumber": { "type": "string" },
+        "heroTitleBn": { "type": "string" },
+        "heroTitleEn": { "type": "string" },
+        "heroTaglineBn": { "type": "string" },
+        "heroTaglineEn": { "type": "string" },
+        "heroBadgeBn": { "type": "string" },
+        "heroBadgeEn": { "type": "string" },
+        "principalNameBn": { "type": "string" },
+        "principalNameEn": { "type": "string" },
+        "principalDesignationBn": { "type": "string" },
+        "principalDesignationEn": { "type": "string" },
+        "principalQuoteBn": { "type": "string" },
+        "principalQuoteEn": { "type": "string" },
+        "addressBn": { "type": "string" },
+        "addressEn": { "type": "string" },
+        "officePhone": { "type": "string" },
+        "hotline": { "type": "string" },
+        "emergencyHelpline": { "type": "string" },
+        "email": { "type": "string" },
+        "hoursBn": { "type": "string" },
+        "hoursEn": { "type": "string" },
+        "smsSenderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "schoolShortNameBn", "schoolShortNameEn", "schoolFullNameBn", "schoolFullNameEn", "schoolCodePrefix", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPortalProfile" },
+      "description": "User profile document isolated per authenticated user."
+    },
+    "/users/{userId}/saved_records/{recordId}": {
+      "schema": { "$ref": "#/entities/SavedPortalRecord" },
+      "description": "Per-user private academic notes, bookmarks, and saved records."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin authorization roster controlled exclusively by Master Admin."
+    },
+    "/exam_routines/{routineId}": {
+      "schema": { "$ref": "#/entities/CloudExamRoutine" },
+      "description": "Published and draft class-wise exam routines managed by authorized staff/admins."
+    },
+    "/syllabi/{syllabusId}": {
+      "schema": { "$ref": "#/entities/CloudSyllabus" },
+      "description": "Published and draft class-wise syllabi managed by authorized staff/admins."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/CloudNotice" },
+      "description": "School notice board announcements."
+    },
+    "/students/{studentDocId}": {
+      "schema": { "$ref": "#/entities/CloudStudent" },
+      "description": "Student directory and profile records."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/CloudTeacher" },
+      "description": "Faculty directory managed by Master Admin & Director."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/CloudResult" },
+      "description": "Published and draft student term results."
+    },
+    "/admit_cards/{cardId}": {
+      "schema": { "$ref": "#/entities/CloudAdmitCard" },
+      "description": "Published and draft student admit cards."
+    },
+    "/blood_donors/{donorId}": {
+      "schema": { "$ref": "#/entities/CloudBloodDonor" },
+      "description": "Consented volunteer blood donors."
+    },
+    "/blood_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/CloudBloodRequest" },
+      "description": "Urgent blood requests posted by campus members."
+    },
+    "/school_config/{configId}": {
+      "schema": { "$ref": "#/entities/CloudSchoolConfig" },
+      "description": "Master-Admin-managed white-label school identity, contact, and fee merchant settings."
+    }
+  }
+}
