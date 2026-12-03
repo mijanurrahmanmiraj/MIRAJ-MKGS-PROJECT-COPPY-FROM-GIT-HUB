@@ -233,7 +233,9 @@ fun GoogleSignInButton(
 @Composable
 fun GoogleAuthGateScreen(
     onAuthSuccess: () -> Unit,
-    schoolConfig: SchoolProfileConfig = SchoolProfileConfig()
+    schoolConfig: SchoolProfileConfig = SchoolProfileConfig(),
+    onLockApp: (() -> Unit)? = null,
+    onBackToApp: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -289,8 +291,26 @@ fun GoogleAuthGateScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = if (onLockApp != null) Arrangement.SpaceBetween else Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (onLockApp != null) {
+                        TextButton(
+                            onClick = onLockApp,
+                            modifier = Modifier.testTag("google_gate_lock_app_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isBangla) "অ্যাপ লক" else "Lock App",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                     TextButton(onClick = { isBangla = !isBangla }) {
                         Text(
                             text = if (isBangla) "ENG" else "বাংলা",
@@ -303,24 +323,16 @@ fun GoogleAuthGateScreen(
                     .size(84.dp)
                     .clip(CircleShape)
                     .border(2.5.dp, ext.cardBorder, CircleShape)
-                if (!schoolConfig.customLogoUri.isNullOrBlank()) {
-                    AsyncImage(
-                        model = schoolConfig.customLogoUri,
-                        contentDescription = if (isBangla) "স্কুল লোগো" else "School Emblem",
-                        contentScale = ContentScale.Crop,
-                        modifier = emblemModifier
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_school_icon_fg),
-                        contentDescription = if (isBangla) "স্কুল লোগো" else "School Emblem",
-                        contentScale = ContentScale.Crop,
-                        modifier = emblemModifier
-                    )
-                }
+                com.example.util.SchoolLogoImage(
+                    logoUri = schoolConfig.customLogoUri,
+                    codePrefix = schoolConfig.schoolCodePrefix,
+                    contentDescription = if (isBangla) "স্কুল লোগো" else "School Emblem",
+                    contentScale = ContentScale.Crop,
+                    modifier = emblemModifier
+                )
 
                 Text(
-                    text = if (isBangla) schoolConfig.schoolFullNameBn else schoolConfig.schoolFullNameEn,
+                    text = if (isBangla) "miraj school project cse" else "miraj school project cse",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -329,9 +341,9 @@ fun GoogleAuthGateScreen(
 
                 Text(
                     text = if (isBangla) {
-                        "স্মার্ট ক্যাম্পাস পোর্টাল ও ক্লাউড ডেটাবেসে নিরাপদ প্রবেশের জন্য আপনার গুগল অ্যাকাউন্ট দিয়ে সাইন ইন করুন।"
+                        "মাল্টি-স্কুল স্মার্ট উপস্থিতি ও SIM SMS পোর্টালে নিরাপদ প্রবেশের জন্য গুগল অ্যাকাউন্ট দিয়ে সাইন ইন করুন।"
                     } else {
-                        "Sign in with your Google account to securely access the Smart Campus Portal & Cloud Firestore records."
+                        "Sign in with your Google account to access your isolated school workspace, ID card scanner & SIM SMS system."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
@@ -356,9 +368,9 @@ fun GoogleAuthGateScreen(
                         )
                         Text(
                             text = if (isBangla) {
-                                "Firebase ক্লাউড সিঙ্ক, রুটিন, সিলেবাস, ফলাফল ও প্রবেশপত্র সুরক্ষিত।"
+                                "প্রতিটি স্কুলের ডেটা আলাদা ও রোল-ভিত্তিক Firebase সুরক্ষা দ্বারা নিয়ন্ত্রিত।"
                             } else {
-                                "Protected Cloud Firestore Sync for Routine, Syllabus, Results & Admit Cards."
+                                "Strict per-school Firestore isolation for Master Admin, Porichalok, Teachers & Users."
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = EmeraldGreen,
@@ -405,6 +417,21 @@ fun GoogleAuthGateScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
+                    }
+                }
+
+                if (onBackToApp != null) {
+                    OutlinedButton(
+                        onClick = onBackToApp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("google_gate_back_to_app_button")
+                    ) {
+                        Text(
+                            text = if (isBangla) "অ্যাপে ফিরে যান (Google ছাড়া)" else "Continue to App Without Google Sign-In",
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

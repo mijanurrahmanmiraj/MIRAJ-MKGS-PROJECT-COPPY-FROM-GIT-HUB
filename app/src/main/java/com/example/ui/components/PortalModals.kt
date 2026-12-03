@@ -32,8 +32,6 @@ import com.example.ui.theme.*
 import com.example.viewmodel.AcademicSubTab
 import com.example.viewmodel.PortalUiState
 import com.example.viewmodel.PortalViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +53,8 @@ fun PortalModalHost(
     onDownloadQrIdCardPdf: (StudentDirectoryItem) -> Unit,
     onPrintQrIdCardPdf: (StudentDirectoryItem) -> Unit,
     onLaunchSmsApp: (String, String) -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onLockApp: (() -> Unit)? = null
 ) {
     if (uiState.activeModal == ActiveModal.NONE) return
 
@@ -85,7 +84,7 @@ fun PortalModalHost(
                 ActiveModal.AUDIT_LOG -> AuditLogModalContent(uiState, viewModel)
                 ActiveModal.SEARCH -> SearchModalContent(uiState, viewModel, onDialPhone)
                 ActiveModal.NOTIFICATIONS -> NotificationsModalContent(uiState, viewModel)
-                ActiveModal.CONTROL_PANEL -> ControlPanelModalContent(uiState, viewModel, onShowMessage)
+                ActiveModal.CONTROL_PANEL -> ControlPanelModalContent(uiState, viewModel, onShowMessage, onLockApp)
                 ActiveModal.EDIT_HERO -> EditHeroModalContent(uiState, viewModel, onPickCampusBannerPhoto, onShowMessage)
                 ActiveModal.EDIT_STATS -> EditStatsModalContent(uiState, viewModel, onShowMessage)
                 ActiveModal.EDIT_PRINCIPAL -> EditPrincipalModalContent(uiState, viewModel, onPickPrincipalPhoto, onShowMessage)
@@ -308,7 +307,8 @@ private fun NotificationsModalContent(uiState: PortalUiState, viewModel: PortalV
 private fun ControlPanelModalContent(
     uiState: PortalUiState,
     viewModel: PortalViewModel,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onLockApp: (() -> Unit)? = null
 ) {
     val ext = LocalPortalColors.current
     val isBn = uiState.isBangla
@@ -357,7 +357,10 @@ private fun ControlPanelModalContent(
 
     // One-Touch App Lock Button inside Admin Panel
     Button(
-        onClick = { viewModel.lockApp() },
+        onClick = {
+            viewModel.lockApp()
+            onLockApp?.invoke()
+        },
         colors = ButtonDefaults.buttonColors(containerColor = ext.roseAccent, contentColor = Color.White),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
@@ -685,14 +688,27 @@ private fun AdmissionFormModalContent(
 ) {
     val ext = LocalPortalColors.current
     val isBn = uiState.isBangla
+    val eligibleClasses = uiState.schoolConfig.effectiveAdmissionClasses
+    val defaultAdmissionClass = if ("Class 6" in eligibleClasses) "Class 6" else (eligibleClasses.lastOrNull() ?: "Class 5")
     var studentName by remember { mutableStateOf("") }
     var guardianName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var selectedClass by remember { mutableStateOf("Class 6") }
+    var selectedClass by remember(eligibleClasses) { mutableStateOf(defaultAdmissionClass) }
     var selectedGroup by remember { mutableStateOf("Science") }
     var submittedRef by remember { mutableStateOf<String?>(null) }
 
     ModalHeader(if (isBn) "অনলাইন ভর্তি বিজ্ঞপ্তি ও আবেদন" else "Online Admission Circular") { viewModel.closeModal() }
+
+    val rangeTextBn = if (uiState.schoolConfig.hasClass9Groups) {
+        "শুধুমাত্র প্লে (Play), কেজি (KG) এবং ১ম থেকে ৯ম শ্রেণিতে ভর্তি আবেদন গ্রহণ করা হচ্ছে। (৯ম শ্রেণির জন্য বিভাগ নির্বাচন করুন)"
+    } else {
+        "শুধুমাত্র ${uiState.schoolConfig.classRangeLabelBn} পর্যন্ত ভর্তি আবেদন গ্রহণ করা হচ্ছে।"
+    }
+    val rangeTextEn = if (uiState.schoolConfig.hasClass9Groups) {
+        "Applications accepted strictly for Play, KG, and Class 1 – Class 9. (Select stream for Class 9)"
+    } else {
+        "Applications accepted strictly for ${eligibleClasses.joinToString(", ")}."
+    }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -701,11 +717,7 @@ private fun AdmissionFormModalContent(
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
-            text = if (isBn) {
-                "ভর্তি বিজ্ঞপ্তি ২০২৬: শুধুমাত্র প্লে (Play), কেজি (KG) এবং ১ম থেকে ৯ম শ্রেণিতে ভর্তি আবেদন গ্রহণ করা হচ্ছে। (৯ম শ্রেণির জন্য বিভাগ নির্বাচন করুন)"
-            } else {
-                "Admission Circular 2026: Applications accepted strictly for Play, KG, and Class 1 – Class 9. (Select stream for Class 9)"
-            },
+            text = if (isBn) "ভর্তি বিজ্ঞপ্তি ২০২৬: $rangeTextBn" else "Admission Circular 2026: $rangeTextEn",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
@@ -828,9 +840,11 @@ private fun AdmissionFormModalContent(
         modifier = Modifier.fillMaxWidth().testTag("admission_student_name")
     )
 
-    Text(if (isBn) "ভর্তিচ্ছু শ্রেণি নির্বাচন করুন (Play – ৯ম শ্রেণি):" else "Select Applying Class (Play – Class 9):", style = MaterialTheme.typography.labelMedium)
+    val selectRangeBn = if (uiState.schoolConfig.hasClass9Groups) "Play – ৯ম শ্রেণি" else uiState.schoolConfig.classRangeLabelBn
+    val selectRangeEn = if (uiState.schoolConfig.hasClass9Groups) "Play – Class 9" else uiState.schoolConfig.classRangeLabelEn
+    Text(if (isBn) "ভর্তিচ্ছু শ্রেণি নির্বাচন করুন ($selectRangeBn):" else "Select Applying Class ($selectRangeEn):", style = MaterialTheme.typography.labelMedium)
     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ADMISSION_ELIGIBLE_CLASSES.forEach { cls ->
+        eligibleClasses.forEach { cls ->
             FilterChip(
                 selected = selectedClass == cls,
                 onClick = { selectedClass = cls },
@@ -967,7 +981,6 @@ private fun StudentProfileModalContent(
     val p = uiState.studentProfile
     val user = uiState.currentUser
     var inlinePhone by remember { mutableStateOf("") }
-    var googleError by remember { mutableStateOf<String?>(null) }
 
     ModalHeader(
         if (isBn) {
@@ -1000,40 +1013,14 @@ private fun StudentProfileModalContent(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (isBn) "গুগল, জিমেইল, ফোন নম্বর অথবা ফাস্ট লগইন ব্যবহার করুন" else "Use Google, Gmail, Phone Number, or Fast Login",
+                            text = if (isBn) "ফাস্ট লগইন, ফোন নম্বর অথবা ইউজার আইডি ব্যবহার করুন" else "Use Fast Login, Phone Number, or User ID",
                             style = MaterialTheme.typography.labelSmall,
                             color = ext.mutedText
                         )
                     }
                 }
 
-                // 1. Google / Gmail Sign-In
-                GoogleSignInButton(
-                    onAuthSuccess = {
-                        googleError = null
-                        val fbUser = Firebase.auth.currentUser
-                        viewModel.completeGoogleSignInLogin(fbUser?.email, fbUser?.displayName)
-                            .onSuccess { acc ->
-                                onShowMessage(
-                                    if (isBn) "গুগল লগইন সফল! স্বাগতম, ${acc.displayNameBn}" else "Google Sign-In successful! Welcome, ${acc.displayNameEn}"
-                                )
-                            }
-                            .onFailure { err -> googleError = err.message }
-                    },
-                    onAuthError = { msg -> googleError = msg },
-                    isBangla = isBn
-                )
-
-                if (!googleError.isNullOrBlank()) {
-                    Text(
-                        text = googleError ?: "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ext.roseAccent,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                // 2. Fast Login (1-Tap Student Portal)
+                // 1. Fast Login (1-Tap Student Portal)
                 FilledTonalButton(
                     onClick = {
                         viewModel.fastLoginStudent().onSuccess { acc ->
@@ -1216,16 +1203,6 @@ private fun StudentProfileModalContent(
                     )
                 }
             }
-        } else {
-            GoogleSignInButton(
-                onAuthSuccess = {
-                    val fbUser = Firebase.auth.currentUser
-                    viewModel.completeGoogleSignInLogin(fbUser?.email, fbUser?.displayName)
-                    onShowMessage(if (isBn) "গুগল অ্যাকাউন্ট সংযুক্ত হয়েছে!" else "Google account linked!")
-                },
-                onAuthError = { msg -> onShowMessage(msg) },
-                isBangla = isBn
-            )
         }
 
         Row(

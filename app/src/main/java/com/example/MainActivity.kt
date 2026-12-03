@@ -18,17 +18,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.FirestoreSyncRepository
-import com.example.data.SchoolConfigStore
+import com.example.data.MultiSchoolFileStore
+import com.example.data.PasswordHasher
 import com.example.model.APP_VERSION
 import com.example.model.ActiveModal
 import com.example.model.AdmitCardItem
@@ -36,6 +36,7 @@ import com.example.model.BottomTab
 import com.example.model.ExamRoutineItem
 import com.example.model.FeePaymentReceipt
 import com.example.model.PortalPreviewRecord
+import com.example.model.SchoolProfileConfig
 import com.example.model.StudentDirectoryItem
 import com.example.model.StudentResultItem
 import com.example.model.SyllabusItem
@@ -43,67 +44,217 @@ import com.example.ui.components.*
 import com.example.ui.screens.*
 import com.example.ui.theme.SchoolPortalTheme
 import com.example.util.PdfDocumentManager
+import com.example.util.SchoolAppLauncherManager
+import com.example.viewmodel.MultiSchoolViewModel
 import com.example.viewmodel.PortalViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var launchedSchoolIdState by mutableStateOf("")
+    private var launchedSingleSchoolLockState by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        parseLaunchExtras(intent)
         setContent {
-            AppNavigation()
+            AppNavigation(
+                launchedSchoolId = launchedSchoolIdState,
+                launchedSingleSchoolLock = launchedSingleSchoolLockState
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parseLaunchExtras(intent)
+    }
+
+    private fun parseLaunchExtras(intent: Intent?) {
+        launchedSchoolIdState = intent?.getStringExtra(SchoolAppLauncherManager.EXTRA_LAUNCH_SCHOOL_ID).orEmpty()
+        launchedSingleSchoolLockState = intent?.getBooleanExtra(SchoolAppLauncherManager.EXTRA_SINGLE_SCHOOL_LOCK, false) ?: false
     }
 }
 
 @Composable
-fun AppNavigation() {
-    val authUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
-        initialValue = Firebase.auth.currentUser
-    )
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+fun AppNavigation(
+    launchedSchoolId: String = "",
+    launchedSingleSchoolLock: Boolean = false
+) {
+    var isAppUnlocked by rememberSaveable { mutableStateOf(false) }
+    var lockScreenBangla by rememberSaveable { mutableStateOf(false) }
+    var lockErrorMessage by remember { mutableStateOf<String?>(null) }
+    var showMultiSchoolWorkspace by rememberSaveable { mutableStateOf(true) }
+    var showCampusSchoolPicker by rememberSaveable { mutableStateOf(false) }
 
-    val portalViewModel: PortalViewModel = viewModel(
+    if (!isAppUnlocked) {
+        SchoolPortalTheme(darkTheme = false, isBangla = lockScreenBangla) {
+            AppMasterLockScreen(
+                isBangla = lockScreenBangla,
+                errorMessage = lockErrorMessage,
+                onToggleLanguage = { lockScreenBangla = !lockScreenBangla },
+                onUnlock = { passcode ->
+                    val clean = passcode.trim()
+                    if (clean.isEmpty()) {
+                        lockErrorMessage = if (lockScreenBangla) {
+                            "অ্যাপ আনলক করতে ১০ সংখ্যার পাসওয়ার্ড দিন"
+                        } else {
+                            "Enter the 10-digit App Master Password to unlock"
+                        }
+                    } else if (PasswordHasher.verifyAppMasterPassword(clean)) {
+                        lockErrorMessage = null
+                        isAppUnlocked = true
+                    } else {
+                        lockErrorMessage = if (lockScreenBangla) {
+                            "ভুল অ্যাপ পাসওয়ার্ড। অনুগ্রহ করে সঠিক ১০ সংখ্যার পাসওয়ার্ড দিন।"
+                        } else {
+                            "Incorrect App Master Password. Please try again."
+                        }
+                    }
+                },
+                onClearError = { lockErrorMessage = null },
+                schoolConfig = SchoolProfileConfig(
+                    schoolFullNameBn = "miraj cse multiple apps project",
+                    schoolFullNameEn = "miraj cse multiple apps project",
+                    customLogoUri = com.example.util.SchoolVisualResources.URI_MIRAJ_HUB_LOGO
+                )
+            )
+        }
+        return
+    }
+
+    val multiSchoolViewModel: MultiSchoolViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                val dbId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(dbId)
-                val initialUser = Firebase.auth.currentUser
-                PortalViewModel(
-                    cloudSync = FirestoreSyncRepository(db),
-                    configStore = SchoolConfigStore(app),
-                    currentGoogleUid = initialUser?.uid,
-                    currentGoogleEmail = initialUser?.email
+                MultiSchoolViewModel(
+                    fileStore = MultiSchoolFileStore(app)
                 )
             }
         }
     )
+    val portalViewModel: PortalViewModel = viewModel()
+    val msState by multiSchoolViewModel.uiState.collectAsStateWithLifecycle()
+    val portalUiState by portalViewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(authUser?.uid, authUser?.email, authUser?.displayName) {
-        portalViewModel.updateGoogleSession(
-            uid = authUser?.uid,
-            email = authUser?.email,
-            displayName = authUser?.displayName
-        )
+    LaunchedEffect(launchedSchoolId, launchedSingleSchoolLock) {
+        if (launchedSchoolId.isNotBlank()) {
+            multiSchoolViewModel.applyLaunchedSchoolIntent(
+                schoolId = launchedSchoolId,
+                singleSchoolLock = launchedSingleSchoolLock
+            )
+            if (launchedSingleSchoolLock) {
+                showMultiSchoolWorkspace = false
+            }
+        }
     }
 
-    SchoolPortalApp(
-        viewModel = portalViewModel,
-        onGoogleSignOut = {
-            signOutFromGoogle(credentialManager = credentialManager, scope = scope)
+    val activeWorkspace = msState.activeWorkspace
+    LaunchedEffect(
+        activeWorkspace?.school?.schoolId,
+        msState.workspaceVersion,
+        msState.currentUser?.userId,
+        msState.role
+    ) {
+        if (activeWorkspace != null) {
+            portalViewModel.bindToIsolatedSchool(
+                workspace = activeWorkspace,
+                sessionUser = msState.currentUser,
+                effectiveRole = msState.role,
+                isBangla = msState.isBangla,
+                isDarkTheme = msState.isDarkTheme,
+                onPersist = { schoolId, bundle ->
+                    multiSchoolViewModel.persistActiveSchoolAcademicBundle(schoolId, bundle)
+                }
+            )
         }
-    )
+    }
+
+    LaunchedEffect(msState.isBangla, msState.isDarkTheme) {
+        portalViewModel.syncExternalPreferences(msState.isBangla, msState.isDarkTheme)
+    }
+
+    if (showMultiSchoolWorkspace) {
+        SchoolPortalTheme(
+            darkTheme = msState.isDarkTheme,
+            isBangla = msState.isBangla
+        ) {
+            MultiSchoolPortalShell(
+                uiState = msState,
+                viewModel = multiSchoolViewModel,
+                portalUiState = portalUiState,
+                portalViewModel = portalViewModel,
+                onLockApp = {
+                    lockErrorMessage = null
+                    isAppUnlocked = false
+                },
+                onSignOut = {
+                    multiSchoolViewModel.signOutRoleSession()
+                    portalViewModel.logout()
+                },
+                onSwitchToCampusPortal = {
+                    showMultiSchoolWorkspace = false
+                }
+            )
+        }
+    } else {
+        val availableSwitchSchools = if (msState.isMasterAdmin) msState.schools else msState.publicSchools
+        val canSwitchCampusSchool = msState.canUserSelectSchool &&
+            msState.lockedShortcutSchoolId.isNullOrBlank() &&
+            availableSwitchSchools.isNotEmpty()
+        SchoolPortalApp(
+            viewModel = portalViewModel,
+            skipInnerLockGate = true,
+            onLockApp = {
+                lockErrorMessage = null
+                isAppUnlocked = false
+            },
+            onOpenMultiSchoolCloud = {
+                showMultiSchoolWorkspace = true
+            },
+            canSwitchSchool = canSwitchCampusSchool,
+            onOpenSchoolPicker = {
+                showCampusSchoolPicker = true
+            },
+            onGoogleSignOut = {}
+        )
+
+        if (showCampusSchoolPicker && canSwitchCampusSchool) {
+            SchoolPortalTheme(
+                darkTheme = msState.isDarkTheme,
+                isBangla = msState.isBangla
+            ) {
+                PublicSchoolPickerDialog(
+                    schools = availableSwitchSchools,
+                    selectedSchoolId = msState.selectedSchoolId,
+                    isBangla = msState.isBangla,
+                    onSelectSchool = { chosenId ->
+                        if (msState.isMasterAdmin) {
+                            multiSchoolViewModel.selectSchoolAsMasterAdmin(chosenId)
+                        } else {
+                            multiSchoolViewModel.selectSchoolAsPublicUser(
+                                schoolId = chosenId,
+                                enterUserDashboard = msState.currentUser?.role == com.example.model.AppRole.USER
+                            )
+                        }
+                        showCampusSchoolPicker = false
+                    },
+                    onDismiss = { showCampusSchoolPicker = false }
+                )
+            }
+        }
+    }
 }
 
 @Composable
 fun SchoolPortalApp(
     viewModel: PortalViewModel = viewModel(),
+    skipInnerLockGate: Boolean = false,
+    onLockApp: (() -> Unit)? = null,
+    onOpenMultiSchoolCloud: (() -> Unit)? = null,
+    canSwitchSchool: Boolean = false,
+    onOpenSchoolPicker: (() -> Unit)? = null,
     onGoogleSignOut: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -252,10 +403,19 @@ fun SchoolPortalApp(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            viewModel.updateCampusBannerPhoto(uri)
-            showToastMessage(
-                if (uiState.isBangla) "ক্যাম্পাস ব্যানার ছবি আপডেট করা হয়েছে" else "Campus banner photo updated"
-            )
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            viewModel.updateCampusBannerPhoto(uri).onSuccess {
+                showToastMessage(
+                    if (uiState.isBangla) "ক্যাম্পাস ব্যানার ছবি আপডেট করা হয়েছে" else "Campus banner photo updated"
+                )
+            }.onFailure { err ->
+                showToastMessage(err.message ?: "Admin access required")
+            }
         }
     }
 
@@ -346,7 +506,7 @@ fun SchoolPortalApp(
         isBangla = uiState.isBangla
     ) {
         Crossfade(
-            targetState = uiState.isAppUnlocked,
+            targetState = skipInnerLockGate || uiState.isAppUnlocked,
             label = "app_master_lock_gate"
         ) { isUnlocked ->
             if (!isUnlocked) {
@@ -376,13 +536,19 @@ fun SchoolPortalApp(
                                     viewModel.logout()
                                     showToastMessage(if (uiState.isBangla) "সফলভাবে লগআউট হয়েছে" else "Logged out successfully")
                                 },
-                                onLockApp = { viewModel.lockApp() },
+                                onLockApp = {
+                                    viewModel.lockApp()
+                                    onLockApp?.invoke()
+                                },
                                 onGoogleSignOut = onGoogleSignOut,
                                 onToggleLanguage = { viewModel.toggleLanguage() },
                                 onToggleTheme = { viewModel.toggleTheme() },
                                 onShareApp = { shareApp() },
                                 onShowMessage = { showToastMessage(it) },
-                                onCloseDrawer = { scope.launch { drawerState.close() } }
+                                onCloseDrawer = { scope.launch { drawerState.close() } },
+                                onOpenMultiSchoolCloud = onOpenMultiSchoolCloud,
+                                canSwitchSchool = canSwitchSchool,
+                                onOpenSchoolPicker = onOpenSchoolPicker
                             )
                         }
                     ) {
@@ -401,6 +567,7 @@ fun SchoolPortalApp(
                                     onThemeToggle = { viewModel.toggleTheme() },
                                     onLockToggle = {
                                         viewModel.lockApp()
+                                        onLockApp?.invoke()
                                     },
                                     onControlClick = { viewModel.openModal(ActiveModal.CONTROL_PANEL) },
                                     onLanguageToggle = { viewModel.toggleLanguage() },
@@ -419,7 +586,10 @@ fun SchoolPortalApp(
                                             )
                                             viewModel.openModal(ActiveModal.CONTROL_PANEL)
                                         }
-                                    }
+                                    },
+                                    onOpenMultiSchoolCloud = onOpenMultiSchoolCloud,
+                                    canSwitchSchool = canSwitchSchool,
+                                    onOpenSchoolPicker = onOpenSchoolPicker
                                 )
                             },
                 bottomBar = {
@@ -599,7 +769,11 @@ fun SchoolPortalApp(
                         onDownloadQrIdCardPdf = { stu -> downloadStudentQrIdCardPdf(stu) },
                         onPrintQrIdCardPdf = { stu -> printStudentQrIdCardPdf(stu) },
                         onLaunchSmsApp = { phones, body -> launchDefaultSmsApp(phones, body) },
-                        onShowMessage = { showToastMessage(it) }
+                        onShowMessage = { showToastMessage(it) },
+                        onLockApp = {
+                            viewModel.lockApp()
+                            onLockApp?.invoke()
+                        }
                     )
                 }
             }

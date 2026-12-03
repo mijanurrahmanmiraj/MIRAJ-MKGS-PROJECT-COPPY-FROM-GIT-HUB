@@ -9,6 +9,7 @@ import com.example.data.FirestoreSyncRepository
 import com.example.data.PasswordHasher
 import com.example.data.SavedPortalRecordDto
 import com.example.data.SchoolConfigStore
+import com.example.data.SchoolRepoAcademicSnapshot
 import com.example.data.SchoolRepository
 import com.example.data.SchoolWhiteLabelSnapshot
 import com.example.model.*
@@ -207,8 +208,8 @@ class PortalViewModel(
             action = ServiceAction.EXAM_ROUTINE,
             titleBn = "পরীক্ষার রুটিন",
             titleEn = "Exam Routine",
-            subtitleBn = "Play–১০ম শ্রেণি ও PDF",
-            subtitleEn = "Play–Class 10 & PDF",
+            subtitleBn = "শ্রেণিভিত্তিক রুটিন ও PDF",
+            subtitleEn = "Class-wise Routine & PDF",
             badgeText = "Updated",
             badgeColor = AmberAccent,
             iconBgColor = SoftAmberTint,
@@ -306,6 +307,8 @@ class PortalViewModel(
 
     private var activeGoogleUid: String? = currentGoogleUid
     private var cloudSyncJob: Job? = null
+    private var boundSchoolId: String? = null
+    private var onPersistIsolatedSchool: ((String, SchoolAcademicBundle) -> Unit)? = null
 
     init {
         configStore?.loadSnapshot()?.let { snap ->
@@ -459,6 +462,7 @@ class PortalViewModel(
     }
 
     private fun persistWhiteLabelSnapshot() {
+        if (boundSchoolId != null) return
         val store = configStore ?: return
         val s = _uiState.value
         runCatching {
@@ -583,6 +587,349 @@ class PortalViewModel(
                 auditLogs = if (refreshedUser?.role == UserRole.MASTER_ADMIN) repository.getAuditLogs(currentUid).getOrDefault(emptyList()) else emptyList()
             )
         }
+    }
+
+    fun bindToIsolatedSchool(
+        workspace: SchoolWorkspaceData,
+        sessionUser: MultiSchoolUser?,
+        effectiveRole: AppRole,
+        isBangla: Boolean,
+        isDarkTheme: Boolean,
+        onPersist: (String, SchoolAcademicBundle) -> Unit
+    ) {
+        val prevSchoolId = boundSchoolId
+        boundSchoolId = workspace.school.schoolId
+        onPersistIsolatedSchool = onPersist
+
+        val bundle = workspace.academicBundle
+        val school = workspace.school
+
+        val mappedTeachersFromWorkspace = workspace.teachers.map { wt ->
+            TeacherItem(
+                id = wt.id,
+                nameBn = wt.name,
+                nameEn = wt.name,
+                subjectBn = wt.subject.ifBlank { "বিষয় শিক্ষক" },
+                subjectEn = wt.subject.ifBlank { "Subject Teacher" },
+                qualification = wt.qualification.ifBlank { "B.Sc / M.A" },
+                departmentBn = wt.subject.ifBlank { "সাধারণ" },
+                departmentEn = wt.subject.ifBlank { "General" },
+                phone = wt.phone
+            )
+        }
+        val wsTeacherIds = mappedTeachersFromWorkspace.map { it.id }.toSet()
+        val mergedTeachers = mappedTeachersFromWorkspace +
+            bundle.portalTeachers.filter { it.id !in wsTeacherIds }
+
+        val defaultFallbackClass = school.resolvedClasses.lastOrNull() ?: "Class 5"
+        val mappedStudentsFromWorkspace = workspace.students.map { wsStu ->
+            val clsLabel = wsStu.className.ifBlank { defaultFallbackClass }
+            val secLabel = wsStu.section.ifBlank { "Section A" }
+            StudentDirectoryItem(
+                id = wsStu.id,
+                studentId = wsStu.idCardCode.ifBlank { wsStu.id },
+                nameBn = wsStu.name,
+                nameEn = wsStu.name,
+                className = clsLabel,
+                classBn = clsLabel,
+                classEn = clsLabel,
+                section = secLabel,
+                roll = wsStu.roll,
+                bloodGroup = wsStu.bloodGroup.ifBlank { "O+" },
+                gpa = "Pending",
+                guardianNameBn = wsStu.guardianName.ifBlank { wsStu.name },
+                guardianNameEn = wsStu.guardianName.ifBlank { wsStu.name },
+                emergencyPhone = wsStu.parentPhone,
+                status = if (wsStu.isActive) "Active" else "Inactive",
+                groupName = if (clsLabel.equals("Class 9", ignoreCase = true) && "Class 9" in school.resolvedClasses) secLabel else null
+            )
+        }
+        val existingStudentKeys = bundle.portalStudents
+            .flatMap { listOf(it.id, it.studentId) }
+            .filter { it.isNotBlank() }
+            .toSet()
+        val mergedStudents = bundle.portalStudents +
+            mappedStudentsFromWorkspace.filter { it.id !in existingStudentKeys && it.studentId !in existingStudentKeys }
+
+        repository.applyAcademicSnapshot(
+            SchoolRepoAcademicSnapshot(
+                examRoutines = bundle.examRoutines,
+                syllabi = bundle.syllabi,
+                results = bundle.results,
+                admitCards = bundle.admitCards,
+                students = mergedStudents,
+                teachers = mergedTeachers,
+                fees = bundle.fees
+            )
+        )
+
+        val mappedAccount = sessionUser?.let {
+            repository.applyExternalMultiSchoolSession(it, effectiveRole)
+        }
+
+        val resolvedSupportedClasses = bundle.schoolConfig?.supportedClasses
+            ?.filter { it in ALL_SCHOOL_CLASSES }
+            ?.takeIf { it.isNotEmpty() }
+            ?: school.resolvedClasses
+
+        val baseConfig = (bundle.schoolConfig ?: SchoolProfileConfig(
+            schoolShortNameBn = school.schoolName.take(36),
+            schoolShortNameEn = school.schoolName.take(36),
+            schoolFullNameBn = school.schoolName,
+            schoolFullNameEn = school.schoolName,
+            schoolCodePrefix = school.schoolName.split(Regex("\\s+"))
+                .mapNotNull { it.firstOrNull()?.takeIf { c -> c.isLetterOrDigit() } }
+                .joinToString("")
+                .uppercase()
+                .ifBlank { "SCH" }
+                .take(8),
+            locationShortBn = school.address.take(40),
+            locationShortEn = school.address.take(40),
+            eiinNumber = school.schoolCode
+        ))
+        val effectiveLogoUri = baseConfig.customLogoUri?.takeIf { it.isNotBlank() }
+            ?: school.logoUri.takeIf { it.isNotBlank() }
+            ?: com.example.util.SchoolVisualResources.defaultLogoUriForSchool(school.schoolId)
+        val resolvedConfig = baseConfig.copy(
+            customLogoUri = effectiveLogoUri,
+            supportedClasses = resolvedSupportedClasses
+        )
+
+        val currentState = _uiState.value
+        val effectiveBannerRaw = bundle.heroBannerUri.takeIf { it.isNotBlank() }
+            ?: school.bannerUri.takeIf { it.isNotBlank() }
+            ?: com.example.util.SchoolVisualResources.defaultBannerUriForSchool(school.schoolId)
+        val heroBannerParsed = runCatching { Uri.parse(effectiveBannerRaw) }.getOrNull()
+        val principalPhotoParsed = bundle.principalPhotoUri.takeIf { it.isNotBlank() }
+            ?.let { raw -> runCatching { Uri.parse(raw) }.getOrNull() }
+
+        val resolvedHero = HeroBannerInfo(
+            statusBadgeBn = bundle.heroBadgeBn.ifBlank { "${school.schoolName} • EIIN: ${school.schoolCode}" },
+            statusBadgeEn = bundle.heroBadgeEn.ifBlank { "${school.schoolName} • EIIN: ${school.schoolCode}" },
+            titleBn = bundle.heroTitleBn.ifBlank { "স্বাগতম ${school.schoolName}" },
+            titleEn = bundle.heroTitleEn.ifBlank { "Welcome to ${school.schoolName}" },
+            taglineBn = bundle.heroTaglineBn.ifBlank { currentState.heroInfo.taglineBn },
+            taglineEn = bundle.heroTaglineEn.ifBlank { currentState.heroInfo.taglineEn },
+            customBannerUri = heroBannerParsed
+        )
+        val resolvedStats = SchoolStats(
+            students = bundle.statStudents.ifBlank { "${mergedStudents.size}+" },
+            teachers = bundle.statTeachers.ifBlank { "${mergedTeachers.size}+" },
+            passRate = bundle.statPassRate.ifBlank { "100%" },
+            campusAreaBn = bundle.statCampusAreaBn.ifBlank { "ক্যাম্পাস" },
+            campusAreaEn = bundle.statCampusAreaEn.ifBlank { "Main Campus" }
+        )
+        val resolvedPrincipal = PrincipalInfo(
+            nameBn = bundle.principalNameBn.ifBlank { school.directorName.ifBlank { "School Porichalok" } },
+            nameEn = bundle.principalNameEn.ifBlank { school.directorName.ifBlank { "School Porichalok" } },
+            designationBn = bundle.principalDesignationBn.ifBlank { "পরিচালক ও প্রধান শিক্ষক" },
+            designationEn = bundle.principalDesignationEn.ifBlank { "Porichalok & Head Teacher" },
+            quoteBn = bundle.principalQuoteBn.ifBlank { currentState.principalInfo.quoteBn },
+            quoteEn = bundle.principalQuoteEn.ifBlank { currentState.principalInfo.quoteEn },
+            fullMessageBn = bundle.principalFullMsgBn.ifBlank { currentState.principalInfo.fullMessageBn },
+            fullMessageEn = bundle.principalFullMsgEn.ifBlank { currentState.principalInfo.fullMessageEn },
+            customPhotoUri = principalPhotoParsed
+        )
+        val resolvedContact = ContactInfo(
+            addressBn = bundle.contactAddressBn.ifBlank { school.address },
+            addressEn = bundle.contactAddressEn.ifBlank { school.address },
+            officePhone = bundle.contactOfficePhone.ifBlank { school.directorPhone },
+            hotline = bundle.contactHotline.ifBlank { "16245" },
+            emergencyHelpline = bundle.contactEmergencyHelpline.ifBlank { school.directorPhone },
+            email = bundle.contactEmail.ifBlank { "info@${resolvedConfig.safeCodePrefix.lowercase()}.edu.bd" },
+            hoursBn = bundle.contactHoursBn.ifBlank { currentState.contactInfo.hoursBn },
+            hoursEn = bundle.contactHoursEn.ifBlank { currentState.contactInfo.hoursEn }
+        )
+        val resolvedSms = SmsGatewayConfig(
+            webhookUrl = bundle.smsWebhookUrl,
+            apiKey = bundle.smsApiKey,
+            senderId = bundle.smsSenderId.ifBlank { "${resolvedConfig.safeCodePrefix}-SCHOOL" },
+            templateAbsentBn = "প্রিয় অভিভাবক, আজ {date} তারিখে {name} ({class}, রোল {roll}) স্কুলে অনুপস্থিত রয়েছে। — ${resolvedConfig.schoolShortNameBn}",
+            templateAbsentEn = "Dear Parent, {name} ({class}, Roll {roll}) is ABSENT today ({date}). Please contact ${resolvedConfig.schoolShortNameEn} if needed.",
+            templatePresentBn = "প্রিয় অভিভাবক, {name} ({class}, রোল {roll}) আজ {date} তারিখে {time}-এ নিরাপদে স্কুলে উপস্থিত হয়েছে। — ${resolvedConfig.schoolShortNameBn}",
+            templatePresentEn = "Dear Parent, {name} ({class}, Roll {roll}) arrived safely at ${resolvedConfig.schoolShortNameEn} at {time} on {date}."
+        )
+
+        val scanKeys = bundle.attendanceScans.map { "${it.dateIso}|${it.studentId.uppercase()}" }.toSet()
+        val mappedWsScans = workspace.attendanceRecords.mapNotNull { rec ->
+            val sid = rec.idCardCode.ifBlank { rec.studentId }
+            if ("${rec.date}|${sid.uppercase()}" in scanKeys) return@mapNotNull null
+            AttendanceScanRecord(
+                id = rec.id,
+                dateIso = rec.date,
+                studentId = sid,
+                studentNameBn = rec.studentName,
+                studentNameEn = rec.studentName,
+                className = rec.className,
+                roll = rec.roll,
+                guardianPhone = rec.parentPhone,
+                status = if (rec.status.equals("Absent", ignoreCase = true)) QrAttendanceStatus.ABSENT else QrAttendanceStatus.PRESENT,
+                timestampLabel = rec.time,
+                scanMethod = "ID Scanner"
+            )
+        }
+        val mergedScans = bundle.attendanceScans + mappedWsScans
+
+        val noticeIds = bundle.portalNotices.map { it.id }.toSet()
+        val mappedWsNotices = workspace.notices
+            .filter { it.id !in noticeIds }
+            .map { wn ->
+                NoticeItem(
+                    id = wn.id,
+                    titleBn = wn.title,
+                    titleEn = wn.title,
+                    bodyBn = wn.body,
+                    bodyEn = wn.body,
+                    dateBn = wn.dateLabel.ifBlank { "আজ" },
+                    dateEn = wn.dateLabel.ifBlank { "Today" },
+                    categoryBn = wn.category,
+                    categoryEn = wn.category,
+                    isUrgent = wn.urgent
+                )
+            }
+        val mergedNotices = bundle.portalNotices + mappedWsNotices
+
+        val portalModeForRole = when (effectiveRole) {
+            AppRole.MASTER_ADMIN, AppRole.PORICHALOK -> PortalMode.ADMIN
+            AppRole.TEACHER_ADMIN -> PortalMode.TEACHER
+            AppRole.USER -> PortalMode.STUDENT
+        }
+        val isSwitchingSchool = prevSchoolId != school.schoolId
+
+        val allowedClasses = resolvedConfig.effectiveClasses
+        val allowedAdmissionClasses = resolvedConfig.effectiveAdmissionClasses
+        val defaultTabClass = if ("Class 10" in allowedClasses) "Class 10" else (allowedClasses.lastOrNull() ?: "Class 5")
+        val defaultPortalClass = if ("Class 9" in allowedAdmissionClasses) "Class 9" else (allowedAdmissionClasses.lastOrNull() ?: "Class 5")
+
+        _uiState.update { state ->
+            val nextClassFilter = if (isSwitchingSchool || state.selectedClassFilter !in allowedClasses) {
+                defaultTabClass
+            } else state.selectedClassFilter
+            val nextResultFilter = if (isSwitchingSchool || (state.selectedResultClassFilter != "ALL" && state.selectedResultClassFilter !in allowedClasses)) {
+                "ALL"
+            } else state.selectedResultClassFilter
+            val nextAdmitFilter = if (isSwitchingSchool || (state.selectedAdmitClassFilter != "ALL" && state.selectedAdmitClassFilter !in allowedClasses)) {
+                "ALL"
+            } else state.selectedAdmitClassFilter
+            val nextStudentDirFilter = if (isSwitchingSchool || (state.selectedStudentDirClassFilter != "ALL" && state.selectedStudentDirClassFilter !in allowedClasses)) {
+                "ALL"
+            } else state.selectedStudentDirClassFilter
+            val nextQrClassFilter = if (isSwitchingSchool || (state.qrAttendanceClassFilter != "ALL" && state.qrAttendanceClassFilter !in allowedClasses)) {
+                "ALL"
+            } else state.qrAttendanceClassFilter
+            val nextPortalClass = if (isSwitchingSchool || state.portalClass !in allowedAdmissionClasses) {
+                defaultPortalClass
+            } else state.portalClass
+            val nextPortalGroup = if (nextPortalClass == "Class 9") {
+                state.portalGroup ?: PORTAL_CLASS9_GROUPS.first()
+            } else null
+            val nextFeePortalClass = if (isSwitchingSchool || state.feePortalClass !in allowedAdmissionClasses) {
+                defaultPortalClass
+            } else state.feePortalClass
+            val nextFeePortalGroup = if (nextFeePortalClass == "Class 9") {
+                state.feePortalGroup ?: PORTAL_CLASS9_GROUPS.first()
+            } else null
+
+            state.copy(
+                language = if (isBangla) Language.BN else Language.EN,
+                isDarkTheme = isDarkTheme,
+                isAppUnlocked = true,
+                isControlMode = effectiveRole != AppRole.USER,
+                portalMode = portalModeForRole,
+                currentUser = mappedAccount,
+                schoolConfig = resolvedConfig,
+                heroInfo = resolvedHero,
+                stats = resolvedStats,
+                principalInfo = resolvedPrincipal,
+                contactInfo = resolvedContact,
+                smsGatewayConfig = resolvedSms,
+                selectedClassFilter = nextClassFilter,
+                selectedResultClassFilter = nextResultFilter,
+                selectedAdmitClassFilter = nextAdmitFilter,
+                selectedStudentDirClassFilter = nextStudentDirFilter,
+                qrAttendanceClassFilter = nextQrClassFilter,
+                portalClass = nextPortalClass,
+                portalGroup = nextPortalGroup,
+                feePortalClass = nextFeePortalClass,
+                feePortalGroup = nextFeePortalGroup,
+                admissionTrackingRecords = bundle.admissions,
+                feePaymentReceipts = bundle.feeReceipts,
+                latestFeeReceipt = if (isSwitchingSchool) bundle.feeReceipts.firstOrNull() else (state.latestFeeReceipt ?: bundle.feeReceipts.firstOrNull()),
+                attendanceScanRecords = mergedScans,
+                academicEvents = bundle.academicEvents.ifEmpty { defaultAcademicEvents() },
+                notices = mergedNotices,
+                portalPreview = if (isSwitchingSchool) null else state.portalPreview,
+                portalSearchError = if (isSwitchingSchool) null else state.portalSearchError,
+                lastResultLookup = if (isSwitchingSchool) null else state.lastResultLookup
+            )
+        }
+        refreshFromRepository()
+    }
+
+    fun syncExternalPreferences(isBangla: Boolean, isDarkTheme: Boolean) {
+        val targetLang = if (isBangla) Language.BN else Language.EN
+        _uiState.update {
+            if (it.language == targetLang && it.isDarkTheme == isDarkTheme) it
+            else it.copy(language = targetLang, isDarkTheme = isDarkTheme)
+        }
+    }
+
+    private fun exportAcademicBundleFromCurrentState(): SchoolAcademicBundle {
+        val snap = repository.exportAcademicSnapshot()
+        val s = _uiState.value
+        return SchoolAcademicBundle(
+            examRoutines = snap.examRoutines,
+            syllabi = snap.syllabi,
+            results = snap.results,
+            admitCards = snap.admitCards,
+            admissions = s.admissionTrackingRecords,
+            fees = snap.fees,
+            feeReceipts = s.feePaymentReceipts,
+            attendanceScans = s.attendanceScanRecords,
+            academicEvents = s.academicEvents,
+            portalTeachers = snap.teachers,
+            portalStudents = snap.students,
+            portalNotices = s.notices,
+            schoolConfig = s.schoolConfig,
+            heroBadgeBn = s.heroInfo.statusBadgeBn,
+            heroBadgeEn = s.heroInfo.statusBadgeEn,
+            heroTitleBn = s.heroInfo.titleBn,
+            heroTitleEn = s.heroInfo.titleEn,
+            heroTaglineBn = s.heroInfo.taglineBn,
+            heroTaglineEn = s.heroInfo.taglineEn,
+            heroBannerUri = s.heroInfo.customBannerUri?.toString().orEmpty(),
+            principalNameBn = s.principalInfo.nameBn,
+            principalNameEn = s.principalInfo.nameEn,
+            principalDesignationBn = s.principalInfo.designationBn,
+            principalDesignationEn = s.principalInfo.designationEn,
+            principalQuoteBn = s.principalInfo.quoteBn,
+            principalQuoteEn = s.principalInfo.quoteEn,
+            principalFullMsgBn = s.principalInfo.fullMessageBn,
+            principalFullMsgEn = s.principalInfo.fullMessageEn,
+            principalPhotoUri = s.principalInfo.customPhotoUri?.toString().orEmpty(),
+            contactAddressBn = s.contactInfo.addressBn,
+            contactAddressEn = s.contactInfo.addressEn,
+            contactOfficePhone = s.contactInfo.officePhone,
+            contactHotline = s.contactInfo.hotline,
+            contactEmergencyHelpline = s.contactInfo.emergencyHelpline,
+            contactEmail = s.contactInfo.email,
+            contactHoursBn = s.contactInfo.hoursBn,
+            contactHoursEn = s.contactInfo.hoursEn,
+            statStudents = s.stats.students,
+            statTeachers = s.stats.teachers,
+            statPassRate = s.stats.passRate,
+            statCampusAreaBn = s.stats.campusAreaBn,
+            statCampusAreaEn = s.stats.campusAreaEn,
+            smsSenderId = s.smsGatewayConfig.senderId,
+            smsWebhookUrl = s.smsGatewayConfig.webhookUrl,
+            smsApiKey = s.smsGatewayConfig.apiKey
+        )
+    }
+
+    private fun notifyIsolatedPersist() {
+        val sid = boundSchoolId ?: return
+        val cb = onPersistIsolatedSchool ?: return
+        cb(sid, exportAcademicBundleFromCurrentState())
     }
 
     // ==================== APP MASTER LOCK & AUTH/RBAC ACTIONS ====================
@@ -816,9 +1163,14 @@ class PortalViewModel(
     // ==================== ROUTINE, SYLLABUS, RESULT, ADMIT CARD ====================
 
     fun upsertExamRoutine(item: ExamRoutineItem): Result<ExamRoutineItem> {
+        val allowed = _uiState.value.schoolConfig.effectiveClasses
+        if (item.className !in allowed) {
+            return Result.failure(IllegalArgumentException("Class ${item.className} is not offered in this school (${_uiState.value.schoolConfig.classRangeLabelEn})."))
+        }
         val res = repository.upsertRoutine(_uiState.value.currentUser?.uid, item)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertExamRoutine(saved) }
@@ -831,6 +1183,7 @@ class PortalViewModel(
         val res = repository.deleteRoutine(_uiState.value.currentUser?.uid, routineId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.deleteExamRoutine(routineId) }
             }
@@ -842,6 +1195,7 @@ class PortalViewModel(
         val res = repository.toggleRoutinePublish(_uiState.value.currentUser?.uid, routineId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertExamRoutine(saved) }
@@ -851,9 +1205,14 @@ class PortalViewModel(
     }
 
     fun upsertSyllabus(item: SyllabusItem): Result<SyllabusItem> {
+        val allowed = _uiState.value.schoolConfig.effectiveClasses
+        if (item.className !in allowed) {
+            return Result.failure(IllegalArgumentException("Class ${item.className} is not offered in this school (${_uiState.value.schoolConfig.classRangeLabelEn})."))
+        }
         val res = repository.upsertSyllabus(_uiState.value.currentUser?.uid, item)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertSyllabus(saved) }
@@ -866,6 +1225,7 @@ class PortalViewModel(
         val res = repository.deleteSyllabus(_uiState.value.currentUser?.uid, syllabusId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.deleteSyllabus(syllabusId) }
             }
@@ -877,6 +1237,7 @@ class PortalViewModel(
         val res = repository.toggleSyllabusPublish(_uiState.value.currentUser?.uid, syllabusId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertSyllabus(saved) }
@@ -886,9 +1247,14 @@ class PortalViewModel(
     }
 
     fun upsertResult(item: StudentResultItem): Result<StudentResultItem> {
+        val allowed = _uiState.value.schoolConfig.effectiveClasses
+        if (item.className !in allowed) {
+            return Result.failure(IllegalArgumentException("Class ${item.className} is not offered in this school (${_uiState.value.schoolConfig.classRangeLabelEn})."))
+        }
         val res = repository.upsertResult(_uiState.value.currentUser?.uid, item)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertResult(saved) }
@@ -901,6 +1267,7 @@ class PortalViewModel(
         val res = repository.deleteResult(_uiState.value.currentUser?.uid, resultId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.deleteResult(resultId) }
             }
@@ -912,6 +1279,7 @@ class PortalViewModel(
         val res = repository.toggleResultPublish(_uiState.value.currentUser?.uid, resultId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertResult(saved) }
@@ -921,9 +1289,14 @@ class PortalViewModel(
     }
 
     fun upsertAdmitCard(item: AdmitCardItem): Result<AdmitCardItem> {
+        val allowed = _uiState.value.schoolConfig.effectiveClasses
+        if (item.className !in allowed) {
+            return Result.failure(IllegalArgumentException("Class ${item.className} is not offered in this school (${_uiState.value.schoolConfig.classRangeLabelEn})."))
+        }
         val res = repository.upsertAdmitCard(_uiState.value.currentUser?.uid, item)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertAdmitCard(saved) }
@@ -936,6 +1309,7 @@ class PortalViewModel(
         val res = repository.deleteAdmitCard(_uiState.value.currentUser?.uid, cardId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.deleteAdmitCard(cardId) }
             }
@@ -947,6 +1321,7 @@ class PortalViewModel(
         val res = repository.toggleAdmitCardPublish(_uiState.value.currentUser?.uid, cardId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertAdmitCard(saved) }
@@ -958,9 +1333,14 @@ class PortalViewModel(
     // ==================== STUDENT & TEACHER CRUD + SELF-REGISTRATION ====================
 
     fun upsertStudent(item: StudentDirectoryItem): Result<StudentDirectoryItem> {
+        val allowed = _uiState.value.schoolConfig.effectiveClasses
+        if (item.className !in allowed) {
+            return Result.failure(IllegalArgumentException("Class ${item.className} is not offered in this school (${_uiState.value.schoolConfig.classRangeLabelEn})."))
+        }
         val res = repository.upsertStudent(_uiState.value.currentUser?.uid, item)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertStudent(saved) }
@@ -973,6 +1353,7 @@ class PortalViewModel(
         val res = repository.deleteStudent(_uiState.value.currentUser?.uid, studentDocId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.deleteStudent(studentDocId) }
             }
@@ -984,6 +1365,7 @@ class PortalViewModel(
         val res = repository.upsertTeacher(_uiState.value.currentUser?.uid, item)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             val saved = res.getOrNull()
             if (saved != null && cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertTeacher(saved) }
@@ -996,6 +1378,7 @@ class PortalViewModel(
         val res = repository.deleteTeacher(_uiState.value.currentUser?.uid, teacherId)
         if (res.isSuccess) {
             refreshFromRepository()
+            notifyIsolatedPersist()
             if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.deleteTeacher(teacherId) }
             }
@@ -1016,6 +1399,12 @@ class PortalViewModel(
         guardianPhone: String,
         passwordInput: String
     ): Result<UserAccount> {
+        val allowed = _uiState.value.schoolConfig.effectiveClasses
+        if (className !in allowed) {
+            val msg = "Class $className is not offered in this school (${_uiState.value.schoolConfig.classRangeLabelEn})."
+            _uiState.update { it.copy(authErrorMessage = msg) }
+            return Result.failure(IllegalArgumentException(msg))
+        }
         val res = repository.registerStudentAccount(
             actorUid = _uiState.value.currentUser?.uid,
             fullName = fullName,
@@ -1032,6 +1421,7 @@ class PortalViewModel(
         )
         return res.map { (account, dirItem) ->
             refreshFromRepository()
+            notifyIsolatedPersist()
             if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
                 viewModelScope.launch { cloudSync.upsertStudent(dirItem) }
             }
@@ -1237,6 +1627,7 @@ class PortalViewModel(
             )
         }
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         if (_uiState.value.isMasterAdmin) syncSchoolConfigToCloud()
         return Result.success(Unit)
     }
@@ -1258,6 +1649,7 @@ class PortalViewModel(
             )
         }
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         return Result.success(Unit)
     }
 
@@ -1276,6 +1668,7 @@ class PortalViewModel(
             )
         }
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         if (_uiState.value.isMasterAdmin) syncSchoolConfigToCloud()
         return Result.success(Unit)
     }
@@ -1288,6 +1681,7 @@ class PortalViewModel(
             state.copy(principalInfo = state.principalInfo.copy(customPhotoUri = uri))
         }
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         return Result.success(Unit)
     }
 
@@ -1295,10 +1689,16 @@ class PortalViewModel(
         if (!_uiState.value.canEditWebsiteAndFinancials) {
             return Result.failure(SecurityException("Only Master Admin or Director can update campus banner"))
         }
+        val fallbackUri = boundSchoolId?.let { sid ->
+            runCatching {
+                Uri.parse(com.example.util.SchoolVisualResources.defaultBannerUriForSchool(sid))
+            }.getOrNull()
+        }
         _uiState.update { state ->
-            state.copy(heroInfo = state.heroInfo.copy(customBannerUri = uri))
+            state.copy(heroInfo = state.heroInfo.copy(customBannerUri = uri ?: fallbackUri))
         }
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         return Result.success(Unit)
     }
 
@@ -1327,6 +1727,7 @@ class PortalViewModel(
             )
         }
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         if (_uiState.value.isMasterAdmin) syncSchoolConfigToCloud()
         return Result.success(Unit)
     }
@@ -1334,17 +1735,21 @@ class PortalViewModel(
     fun updateSchoolLogoPhoto(uri: Uri?): Result<Unit> {
         val state = _uiState.value
         val actorUid = state.currentUser?.uid
-        if (!state.isMasterAdmin) {
-            return Result.failure(SecurityException("Only Master Admin can update the school logo"))
+        if (!state.canEditWebsiteAndFinancials) {
+            return Result.failure(SecurityException("Only Master Admin or Director can update the school logo"))
+        }
+        val fallbackUri = boundSchoolId?.let { sid ->
+            com.example.util.SchoolVisualResources.defaultLogoUriForSchool(sid)
         }
         _uiState.update { current ->
             current.copy(
-                schoolConfig = current.schoolConfig.copy(customLogoUri = uri?.toString())
+                schoolConfig = current.schoolConfig.copy(customLogoUri = uri?.toString() ?: fallbackUri)
             )
         }
         repository.recordMasterAudit(actorUid, "SCHOOL_LOGO_UPDATE", uri?.toString() ?: "Reset to Default Emblem")
         refreshFromRepository()
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         return Result.success(Unit)
     }
 
@@ -1504,6 +1909,7 @@ class PortalViewModel(
         repository.recordMasterAudit(actorUid, "SCHOOL_CONFIG_UPDATE", "$resolvedFullEn ($derivedPrefix)")
         refreshFromRepository()
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         syncSchoolConfigToCloud()
         return Result.success(Unit)
     }
@@ -1558,7 +1964,8 @@ class PortalViewModel(
 
     fun selectPortalClass(className: String) {
         _uiState.update { state ->
-            val validClass = if (className in PORTAL_CLASSES) className else PORTAL_CLASSES.first()
+            val allowed = state.schoolConfig.effectiveAdmissionClasses
+            val validClass = if (className in allowed) className else (allowed.firstOrNull() ?: "Play")
             state.copy(
                 portalClass = validClass,
                 portalGroup = if (validClass == "Class 9") (state.portalGroup ?: PORTAL_CLASS9_GROUPS.first()) else null,
@@ -1611,7 +2018,8 @@ class PortalViewModel(
             state.portalSubCategory?.takeIf { it in allowedSubs } ?: allowedSubs.first()
         } else null
 
-        val cls = if (state.portalClass in PORTAL_CLASSES) state.portalClass else "Class 9"
+        val allowedPortalClasses = state.schoolConfig.effectiveAdmissionClasses
+        val cls = if (state.portalClass in allowedPortalClasses) state.portalClass else (allowedPortalClasses.lastOrNull() ?: "Class 5")
         val group = if (cls == "Class 9") {
             state.portalGroup?.takeIf { it in PORTAL_CLASS9_GROUPS } ?: PORTAL_CLASS9_GROUPS.first()
         } else null
@@ -1995,12 +2403,14 @@ class PortalViewModel(
         val res = repository.payFee(_uiState.value.currentUser?.uid, feeId)
         return res.map { updated ->
             _uiState.update { it.copy(feeRecords = updated) }
+            notifyIsolatedPersist()
         }
     }
 
     fun selectFeePortalClass(className: String) {
         _uiState.update { state ->
-            val validClass = if (className in PORTAL_CLASSES) className else PORTAL_CLASSES.first()
+            val allowed = state.schoolConfig.effectiveAdmissionClasses
+            val validClass = if (className in allowed) className else (allowed.firstOrNull() ?: "Play")
             state.copy(
                 feePortalClass = validClass,
                 feePortalGroup = if (validClass == "Class 9") (state.feePortalGroup ?: PORTAL_CLASS9_GROUPS.first()) else null,
@@ -2110,6 +2520,7 @@ class PortalViewModel(
                 feePaymentError = null
             )
         }
+        notifyIsolatedPersist()
         val uid = activeGoogleUid?.takeIf { it.isNotBlank() }
         val sync = cloudSync
         if (uid != null && sync != null) {
@@ -2245,6 +2656,10 @@ class PortalViewModel(
         if (!_uiState.value.canEditWebsiteAndFinancials) {
             return Result.failure(SecurityException("Only Master Admin or Director can record admission applications"))
         }
+        val allowedAdmission = _uiState.value.schoolConfig.effectiveAdmissionClasses
+        if (applyingClass !in allowedAdmission) {
+            return Result.failure(IllegalArgumentException("Admission for $applyingClass is not available in this school."))
+        }
         val ref = "ADM-2026-${(1000..9999).random()}"
         val timestamp = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH)
             .format(java.util.Date())
@@ -2262,6 +2677,7 @@ class PortalViewModel(
         _uiState.update {
             it.copy(admissionTrackingRecords = listOf(trackRecord) + it.admissionTrackingRecords)
         }
+        notifyIsolatedPersist()
         val uid = activeGoogleUid?.takeIf { it.isNotBlank() }
         val sync = cloudSync
         if (uid != null && sync != null) {
@@ -2315,6 +2731,7 @@ class PortalViewModel(
                 ) + state.notifications
             )
         }
+        notifyIsolatedPersist()
         if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
             viewModelScope.launch { cloudSync.upsertNotice(newNotice) }
         }
@@ -2328,6 +2745,7 @@ class PortalViewModel(
         _uiState.update { state ->
             state.copy(notices = state.notices.filterNot { it.id == noticeId })
         }
+        notifyIsolatedPersist()
         if (cloudSync != null && !activeGoogleUid.isNullOrBlank()) {
             viewModelScope.launch { cloudSync.deleteNotice(noticeId) }
         }
@@ -2493,6 +2911,7 @@ class PortalViewModel(
                 lastQrScanBanner = banner
             )
         }
+        notifyIsolatedPersist()
         return Result.success(banner)
     }
 
@@ -2515,6 +2934,7 @@ class PortalViewModel(
                     }
                 )
             }
+            notifyIsolatedPersist()
             return Result.success(Unit)
         }
     }
@@ -2537,6 +2957,7 @@ class PortalViewModel(
         }
         _uiState.update { it.copy(smsGatewayConfig = config.copy(webhookUrl = cleanUrl)) }
         persistWhiteLabelSnapshot()
+        notifyIsolatedPersist()
         if (_uiState.value.isMasterAdmin) syncSchoolConfigToCloud()
         return Result.success(Unit)
     }

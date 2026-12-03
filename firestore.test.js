@@ -8,10 +8,24 @@ const fs = require("node:fs");
 
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
-const ALICE_UID = "alice_uid_104";
-const BOB_UID = "bob_uid_101";
-const ADMIN_UID = "master_admin_uid";
-const ADMIN_EMAIL = "mijanurrahmanmiraj2006@gmail.com";
+
+const MASTER_UID = "master_uid";
+const MASTER_EMAIL = "mijanurrahmanmiraj2006@gmail.com";
+
+const PORI_A_UID = "porichalok_a_uid";
+const PORI_A_EMAIL = "porichalok.a@school.edu";
+
+const PORI_B_UID = "porichalok_b_uid";
+const PORI_B_EMAIL = "porichalok.b@school.edu";
+
+const TEACHER_A_UID = "teacher_a_uid";
+const TEACHER_A_EMAIL = "teacher.a@school.edu";
+
+const USER_A_UID = "user_a_uid";
+const USER_A_EMAIL = "student.a@school.edu";
+
+const USER_B_UID = "user_b_uid";
+const USER_B_EMAIL = "student.b@school.edu";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -44,613 +58,508 @@ function pastTime(offsetMs = 5000) {
   return new Date(Date.now() - offsetMs);
 }
 
-test("Unauthenticated users cannot read or write any collection", async () => {
+async function seedTwoSchoolsAndRoles() {
+  const ts = pastTime(15000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(MASTER_UID).set({
+      userId: MASTER_UID,
+      name: "Miraj Master",
+      emailOrPhone: MASTER_EMAIL,
+      emailLower: MASTER_EMAIL,
+      role: "master_admin",
+      schoolId: "ALL",
+      schoolName: "All Schools",
+      assignmentId: "",
+      createdBy: MASTER_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("schools").doc("sch_alpha").set({
+      schoolName: "Alpha High School",
+      schoolCode: "101001",
+      address: "Dhaka",
+      directorUid: PORI_A_UID,
+      directorName: "Porichalok Alpha",
+      directorEmail: PORI_A_EMAIL,
+      isActive: true,
+      createdBy: MASTER_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("schools").doc("sch_beta").set({
+      schoolName: "Beta Academy",
+      schoolCode: "202002",
+      address: "Kurigram",
+      directorUid: PORI_B_UID,
+      directorName: "Porichalok Beta",
+      directorEmail: PORI_B_EMAIL,
+      isActive: true,
+      createdBy: MASTER_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(PORI_A_UID).set({
+      userId: PORI_A_UID,
+      name: "Porichalok Alpha",
+      emailOrPhone: PORI_A_EMAIL,
+      emailLower: PORI_A_EMAIL,
+      role: "porichalok",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      assignmentId: "asg_pori_a",
+      createdBy: MASTER_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(PORI_B_UID).set({
+      userId: PORI_B_UID,
+      name: "Porichalok Beta",
+      emailOrPhone: PORI_B_EMAIL,
+      emailLower: PORI_B_EMAIL,
+      role: "porichalok",
+      schoolId: "sch_beta",
+      schoolName: "Beta Academy",
+      assignmentId: "asg_pori_b",
+      createdBy: MASTER_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(TEACHER_A_UID).set({
+      userId: TEACHER_A_UID,
+      name: "Teacher Alpha",
+      emailOrPhone: TEACHER_A_EMAIL,
+      emailLower: TEACHER_A_EMAIL,
+      role: "teacher_admin",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      assignmentId: "asg_teacher_a",
+      createdBy: PORI_A_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(USER_A_UID).set({
+      userId: USER_A_UID,
+      name: "Student Alpha",
+      emailOrPhone: USER_A_EMAIL,
+      emailLower: USER_A_EMAIL,
+      role: "user",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      assignmentId: "asg_user_a",
+      createdBy: PORI_A_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("users").doc(USER_B_UID).set({
+      userId: USER_B_UID,
+      name: "Student Beta",
+      emailOrPhone: USER_B_EMAIL,
+      emailLower: USER_B_EMAIL,
+      role: "user",
+      schoolId: "sch_beta",
+      schoolName: "Beta Academy",
+      assignmentId: "asg_user_b",
+      createdBy: PORI_B_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("schools").doc("sch_alpha").collection("students").doc("st_a1").set({
+      ownerId: PORI_A_UID,
+      schoolId: "sch_alpha",
+      name: "Rafi Ahmed",
+      roll: "101",
+      className: "Class 10",
+      section: "A",
+      idCardCode: "ALPHA-101",
+      parentPhone: "+8801711000111",
+      guardianName: "Kamal Ahmed",
+      bloodGroup: "O+",
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("schools").doc("sch_beta").collection("students").doc("st_b1").set({
+      ownerId: PORI_B_UID,
+      schoolId: "sch_beta",
+      name: "Nusrat Jahan",
+      roll: "201",
+      className: "Class 9",
+      section: "B",
+      idCardCode: "BETA-201",
+      parentPhone: "+8801811000222",
+      guardianName: "Halima Khatun",
+      bloodGroup: "A+",
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("schools").doc("sch_alpha").collection("notices").doc("nt_a_pub").set({
+      ownerId: PORI_A_UID,
+      schoolId: "sch_alpha",
+      title: "Alpha Holiday",
+      body: "Closed tomorrow",
+      category: "Admin",
+      dateLabel: "2026-11-30",
+      urgent: false,
+      published: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("schools").doc("sch_alpha").collection("notices").doc("nt_a_draft").set({
+      ownerId: PORI_A_UID,
+      schoolId: "sch_alpha",
+      title: "Alpha Draft",
+      body: "Internal",
+      category: "Admin",
+      dateLabel: "2026-11-30",
+      urgent: false,
+      published: false,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+}
+
+test("Unauthenticated users cannot read or write any collection or school subtree", async () => {
+  await seedTwoSchoolsAndRoles();
   const unauthDb = testEnv.unauthenticatedContext().firestore();
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(unauthDb.collection("exam_routines").where("published", "==", true).get());
-  await assertFails(unauthDb.collection("syllabi").where("published", "==", true).get());
-  await assertFails(unauthDb.collection("notices").where("published", "==", true).get());
-  await assertFails(
-    unauthDb.collection("users").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      displayName: "Anon",
-      portalMode: "STUDENT",
-      preferredLanguage: "BN",
-      createdAt: pastTime(),
-      updatedAt: pastTime(),
-    })
-  );
+  await assertFails(unauthDb.collection("schools").get());
+  await assertFails(unauthDb.collection("schools").doc("sch_alpha").get());
+  await assertFails(unauthDb.collection("schools").doc("sch_alpha").collection("students").get());
+  await assertFails(unauthDb.collection("schools").doc("sch_alpha").collection("attendance").get());
+  await assertFails(unauthDb.collection("users").doc(USER_A_UID).get());
 });
 
-test("User profile & saved_records strict owner isolation, @DocumentId, and immutable fields", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@school.edu", email_verified: true }).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@school.edu", email_verified: true }).firestore();
-  const ts = pastTime(10000);
+test("Master Admin can create multiple schools, assign Porichaloks, and read/manage all schools", async () => {
+  const masterDb = testEnv.authenticatedContext(MASTER_UID, { email: MASTER_EMAIL, email_verified: true }).firestore();
+  const ts = pastTime(5000);
 
-  // Alice creates her own profile
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      displayName: "Tahmidur Rahman",
-      email: "alice@school.edu",
-      portalMode: "STUDENT",
-      preferredLanguage: "BN",
+    masterDb.collection("schools").doc("sch_gamma").set({
+      schoolName: "Gamma Collegiate School",
+      schoolCode: "303003",
+      address: "Rangpur",
+      directorUid: "",
+      directorName: "Dr. Hasan",
+      directorEmail: "hasan.porichalok@gmail.com",
+      isActive: true,
+      createdBy: MASTER_UID,
       createdAt: ts,
       updatedAt: ts,
     })
   );
 
-  // Alice updates her preferredLanguage
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      preferredLanguage: "EN",
+    masterDb.collection("role_assignments").doc("asg_gamma_pori").set({
+      name: "Dr. Hasan",
+      emailLower: "hasan.porichalok@gmail.com",
+      emailOrPhone: "hasan.porichalok@gmail.com",
+      role: "porichalok",
+      schoolId: "sch_gamma",
+      schoolName: "Gamma Collegiate School",
+      teacherDocId: "",
+      claimedUid: "",
+      createdBy: MASTER_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(masterDb.collection("schools").get());
+  await assertSucceeds(masterDb.collection("schools").doc("sch_gamma").collection("students").get());
+});
+
+test("Email assignment claiming allows verified invitee to claim exact assigned role and blocks spoofing/escalation", async () => {
+  const masterDb = testEnv.authenticatedContext(MASTER_UID, { email: MASTER_EMAIL, email_verified: true }).firestore();
+  const ts = pastTime(5000);
+
+  await assertSucceeds(
+    masterDb.collection("role_assignments").doc("asg_new_pori").set({
+      name: "Karim Director",
+      emailLower: "karim@school.edu",
+      emailOrPhone: "karim@school.edu",
+      role: "porichalok",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      teacherDocId: "",
+      claimedUid: "",
+      createdBy: MASTER_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  const spoofedDb = testEnv.authenticatedContext("spoof_uid", { email: "karim@school.edu", email_verified: false }).firestore();
+  const wrongEmailDb = testEnv.authenticatedContext("wrong_uid", { email: "attacker@school.edu", email_verified: true }).firestore();
+  const validKarimDb = testEnv.authenticatedContext("karim_uid", { email: "karim@school.edu", email_verified: true }).firestore();
+
+  // Unverified email cannot claim
+  await assertFails(
+    spoofedDb.collection("users").doc("spoof_uid").set({
+      userId: "spoof_uid",
+      name: "Karim Director",
+      emailOrPhone: "karim@school.edu",
+      emailLower: "karim@school.edu",
+      role: "porichalok",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      assignmentId: "asg_new_pori",
+      createdBy: "spoof_uid",
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Different email cannot claim Karim's assignment or self-assign teacher_admin/porichalok
+  await assertFails(
+    wrongEmailDb.collection("users").doc("wrong_uid").set({
+      userId: "wrong_uid",
+      name: "Attacker",
+      emailOrPhone: "attacker@school.edu",
+      emailLower: "attacker@school.edu",
+      role: "porichalok",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      assignmentId: "asg_new_pori",
+      createdBy: "wrong_uid",
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    wrongEmailDb.collection("users").doc("wrong_uid").set({
+      userId: "wrong_uid",
+      name: "Attacker",
+      emailOrPhone: "attacker@school.edu",
+      emailLower: "attacker@school.edu",
+      role: "teacher_admin",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      assignmentId: "",
+      createdBy: "wrong_uid",
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Verified Karim queries his assignment and claims his profile
+  await assertSucceeds(validKarimDb.collection("role_assignments").where("emailLower", "==", "karim@school.edu").get());
+  await assertSucceeds(
+    validKarimDb.collection("users").doc("karim_uid").set({
+      userId: "karim_uid",
+      name: "Karim Director",
+      emailOrPhone: "karim@school.edu",
+      emailLower: "karim@school.edu",
+      role: "porichalok",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      assignmentId: "asg_new_pori",
+      createdBy: "karim_uid",
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
+test("Porichalok is strictly locked to own schoolId, can create 20+ Teacher Admins, and is blocked from other schools", async () => {
+  await seedTwoSchoolsAndRoles();
+  const poriADb = testEnv.authenticatedContext(PORI_A_UID, { email: PORI_A_EMAIL, email_verified: true }).firestore();
+  const ts = pastTime(5000);
+
+  // Can read own school, cannot list all schools or read sch_beta
+  await assertSucceeds(poriADb.collection("schools").doc("sch_alpha").get());
+  await assertFails(poriADb.collection("schools").get());
+  await assertFails(poriADb.collection("schools").doc("sch_beta").get());
+  await assertFails(poriADb.collection("schools").doc("sch_beta").collection("students").get());
+  await assertFails(poriADb.collection("schools").doc("sch_beta").collection("teachers").get());
+  await assertFails(poriADb.collection("schools").doc("sch_beta").collection("attendance").get());
+
+  // Can create 20 Teacher Admins inside sch_alpha
+  for (let i = 1; i <= 20; i++) {
+    const tEmail = `teacher${i}@alpha.edu`;
+    await assertSucceeds(
+      poriADb.collection("schools").doc("sch_alpha").collection("teachers").doc(`t_${i}`).set({
+        ownerId: PORI_A_UID,
+        schoolId: "sch_alpha",
+        userId: "",
+        assignmentId: `asg_t_${i}`,
+        name: `Teacher ${i}`,
+        emailOrPhone: tEmail,
+        subject: "CSE",
+        phone: "01700000000",
+        qualification: "B.Sc",
+        isActive: true,
+        createdBy: PORI_A_UID,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+    );
+    await assertSucceeds(
+      poriADb.collection("role_assignments").doc(`asg_t_${i}`).set({
+        name: `Teacher ${i}`,
+        emailLower: tEmail,
+        emailOrPhone: tEmail,
+        role: "teacher_admin",
+        schoolId: "sch_alpha",
+        schoolName: "Alpha High School",
+        teacherDocId: `t_${i}`,
+        claimedUid: "",
+        createdBy: PORI_A_UID,
+        isActive: true,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+    );
+  }
+
+  // Porichalok CANNOT create a porichalok or master_admin assignment, or a teacher in sch_beta
+  await assertFails(
+    poriADb.collection("role_assignments").doc("asg_escalate").set({
+      name: "Bad Pori",
+      emailLower: "bad@alpha.edu",
+      emailOrPhone: "bad@alpha.edu",
+      role: "porichalok",
+      schoolId: "sch_alpha",
+      schoolName: "Alpha High School",
+      teacherDocId: "",
+      claimedUid: "",
+      createdBy: PORI_A_UID,
+      isActive: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    poriADb.collection("schools").doc("sch_beta").collection("teachers").doc("t_bad").set({
+      ownerId: PORI_A_UID,
+      schoolId: "sch_beta",
+      userId: "",
+      assignmentId: "",
+      name: "Intruder",
+      emailOrPhone: "intruder@beta.edu",
+      subject: "Math",
+      phone: "017",
+      qualification: "MSc",
+      isActive: true,
+      createdBy: PORI_A_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
+test("Teacher Admin can scan/create attendance and mark smsSent=true inside own school only; blocked from teachers CRUD and other schools", async () => {
+  await seedTwoSchoolsAndRoles();
+  const teacherADb = testEnv.authenticatedContext(TEACHER_A_UID, { email: TEACHER_A_EMAIL, email_verified: true }).firestore();
+  const ts = pastTime(5000);
+
+  await assertSucceeds(teacherADb.collection("schools").doc("sch_alpha").collection("students").get());
+  await assertFails(teacherADb.collection("schools").doc("sch_beta").collection("students").get());
+
+  // Cannot create/delete teachers
+  await assertFails(
+    teacherADb.collection("schools").doc("sch_alpha").collection("teachers").doc("t_unauth").set({
+      ownerId: TEACHER_A_UID,
+      schoolId: "sch_alpha",
+      userId: "",
+      assignmentId: "",
+      name: "Rogue",
+      emailOrPhone: "rogue@alpha.edu",
+      subject: "Art",
+      phone: "017",
+      qualification: "BA",
+      isActive: true,
+      createdBy: TEACHER_A_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Can record attendance and update smsSent=true
+  await assertSucceeds(
+    teacherADb.collection("schools").doc("sch_alpha").collection("attendance").doc("att_1").set({
+      ownerId: TEACHER_A_UID,
+      schoolId: "sch_alpha",
+      studentId: "st_a1",
+      studentName: "Rafi Ahmed",
+      roll: "101",
+      className: "Class 10",
+      idCardCode: "ALPHA-101",
+      parentPhone: "+8801711000111",
+      date: "2026-11-30",
+      time: "09:15 AM",
+      status: "Present",
+      scannedBy: TEACHER_A_UID,
+      scannedByName: "Teacher Alpha",
+      smsSent: false,
+      smsStatusNote: "Dispatching SIM SMS",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    teacherADb.collection("schools").doc("sch_alpha").collection("attendance").doc("att_1").update({
+      smsSent: true,
+      smsStatusNote: "SIM SMS sent to +8801711000111",
       updatedAt: pastTime(1000),
     })
   );
 
-  // Reject immutable createdAt tamper or future timestamp
+  // Cannot delete attendance or write to sch_beta attendance
+  await assertFails(teacherADb.collection("schools").doc("sch_alpha").collection("attendance").doc("att_1").delete());
   await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      createdAt: pastTime(500),
-      updatedAt: pastTime(500),
-    })
-  );
-  await assertFails(
-    aliceDb.collection("users").doc(BOB_UID).set({
-      userId: BOB_UID,
-      displayName: "Bob",
-      portalMode: "STUDENT",
-      preferredLanguage: "BN",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: ADMIN_EMAIL,
-    email_verified: true,
-  }).firestore();
-
-  // Regular user CANNOT write saved_records directly; only Admin can write saved_records
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("saved_records").doc("rec_unauth").set({
-      userId: ALICE_UID,
-      title: "Unauthorized Note",
-      category: "NOTE",
-      details: "Must be blocked",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Admin creates a saved_record for Alice
-  await assertSucceeds(
-    adminDb.collection("users").doc(ALICE_UID).collection("saved_records").doc("rec_1").set({
-      userId: ALICE_UID,
-      title: "Math Exam Prep",
-      category: "NOTE",
-      details: "Review Algebra Chapters 2-4",
-      className: "Class 10",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Reject extra @DocumentId 'id' field in saved_records create
-  await assertFails(
-    adminDb.collection("users").doc(ALICE_UID).collection("saved_records").doc("rec_bad").set({
-      id: "rec_bad",
-      userId: ALICE_UID,
-      title: "Bad Record",
-      category: "NOTE",
-      details: "Contains forbidden id field",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Alice can read her own saved_records, cannot update or delete them
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("saved_records").get()
-  );
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("saved_records").doc("rec_1").delete()
-  );
-
-  // Bob cannot read or write Alice's profile or saved_records
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("saved_records").get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("saved_records").doc("rec_1").delete());
-});
-
-test("Privilege escalation and email spoofing are blocked; verified Master Admin succeeds", async () => {
-  const spoofedDb = testEnv.authenticatedContext("attacker_uid", {
-    email: ADMIN_EMAIL,
-    email_verified: false,
-  }).firestore();
-  const regularDb = testEnv.authenticatedContext(ALICE_UID, {
-    email: "alice@school.edu",
-    email_verified: true,
-  }).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: ADMIN_EMAIL,
-    email_verified: true,
-  }).firestore();
-  const ts = pastTime(10000);
-
-  // Attacker with unverified spoofed admin email cannot write admin roster or exam_routines
-  await assertFails(
-    spoofedDb.collection("admins").doc("attacker_uid").set({
-      userId: "attacker_uid",
-      email: ADMIN_EMAIL,
-      role: "MASTER_ADMIN",
-      createdAt: ts,
-    })
-  );
-
-  // Regular student cannot self-promote or write exam_routines
-  await assertFails(
-    regularDb.collection("admins").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      email: "alice@school.edu",
-      role: "MASTER_ADMIN",
-      createdAt: ts,
-    })
-  );
-
-  // Verified Master Admin creates routine and syllabus
-  await assertSucceeds(
-    adminDb.collection("exam_routines").doc("er_cloud_1").set({
-      ownerId: ADMIN_UID,
-      examName: "Annual Examination 2026",
-      className: "Class 10",
-      section: "Section A",
-      subjectBn: "গণিত",
-      subjectEn: "Mathematics",
-      dateEn: "06 Dec 2026",
-      dayEn: "Sunday",
-      startTime: "10:00 AM",
-      endTime: "1:00 PM",
-      roomEn: "Room 203",
-      instructions: "Bring geometry box",
-      published: true,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Draft (unpublished) routine
-  await assertSucceeds(
-    adminDb.collection("exam_routines").doc("er_cloud_draft").set({
-      ownerId: ADMIN_UID,
-      examName: "Draft Test",
+    teacherADb.collection("schools").doc("sch_beta").collection("attendance").doc("att_b").set({
+      ownerId: TEACHER_A_UID,
+      schoolId: "sch_beta",
+      studentId: "st_b1",
+      studentName: "Nusrat",
+      roll: "201",
       className: "Class 9",
-      section: "Section A",
-      subjectBn: "বাংলা",
-      subjectEn: "Bangla",
-      dateEn: "08 Dec 2026",
-      dayEn: "Tuesday",
-      startTime: "10:00 AM",
-      endTime: "1:00 PM",
-      roomEn: "Room 104",
-      instructions: "Draft",
-      published: false,
+      idCardCode: "BETA-201",
+      parentPhone: "+8801811000222",
+      date: "2026-11-30",
+      time: "09:15 AM",
+      status: "Present",
+      scannedBy: TEACHER_A_UID,
+      scannedByName: "Teacher Alpha",
+      smsSent: false,
+      smsStatusNote: "",
       createdAt: ts,
       updatedAt: ts,
-    })
-  );
-
-  // Shadow Update test: ghost field 'isVerified' rejected
-  await assertFails(
-    adminDb.collection("exam_routines").doc("er_cloud_shadow").set({
-      ownerId: ADMIN_UID,
-      examName: "Shadow Test",
-      className: "Class 9",
-      section: "Section A",
-      subjectBn: "বাংলা",
-      subjectEn: "Bangla",
-      dateEn: "08 Dec 2026",
-      dayEn: "Tuesday",
-      startTime: "10:00 AM",
-      endTime: "1:00 PM",
-      roomEn: "Room 104",
-      instructions: "Shadow",
-      published: true,
-      isVerified: true,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Regular signed-in student CAN query published exam routines
-  await assertSucceeds(
-    regularDb.collection("exam_routines").where("published", "==", true).get()
-  );
-
-  // Regular student CANNOT run unfiltered query (would expose unpublished drafts) or read draft doc
-  await assertFails(regularDb.collection("exam_routines").get());
-  await assertFails(regularDb.collection("exam_routines").doc("er_cloud_draft").get());
-  await assertFails(regularDb.collection("exam_routines").doc("er_cloud_1").update({ published: false, updatedAt: pastTime(500) }));
-
-  // Admin can read all routines (published and draft) and update published state
-  await assertSucceeds(adminDb.collection("exam_routines").get());
-  await assertSucceeds(
-    adminDb.collection("exam_routines").doc("er_cloud_draft").update({
-      published: true,
-      updatedAt: pastTime(500),
     })
   );
 });
 
-test("Teachers admin-only write, Students owner isolation, Blood Donors & Requests rules", async () => {
-  const regularDb = testEnv.authenticatedContext(ALICE_UID, {
-    email: "alice@school.edu",
-    email_verified: true,
-  }).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID, {
-    email: "bob@school.edu",
-    email_verified: true,
-  }).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: ADMIN_EMAIL,
-    email_verified: true,
-  }).firestore();
-  const ts = pastTime(10000);
+test("General User sees only own school published notices/records and cannot view other schools or mutate data", async () => {
+  await seedTwoSchoolsAndRoles();
+  const userADb = testEnv.authenticatedContext(USER_A_UID, { email: USER_A_EMAIL, email_verified: true }).firestore();
 
-  // Regular user CANNOT write teachers; Master Admin CAN write teachers and signed-in users CAN read
-  await assertFails(
-    regularDb.collection("teachers").doc("t_unauth").set({
-      ownerId: ALICE_UID,
-      nameBn: "Test",
-      nameEn: "Test",
-      subjectBn: "Math",
-      subjectEn: "Math",
-      qualification: "BSc",
-      departmentBn: "General",
-      departmentEn: "General",
-      phone: "01700000000",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
+  await assertSucceeds(userADb.collection("schools").doc("sch_alpha").get());
   await assertSucceeds(
-    adminDb.collection("teachers").doc("t_admin_1").set({
-      ownerId: ADMIN_UID,
-      nameBn: "Md. Karim",
-      nameEn: "Md. Karim",
-      subjectBn: "Physics",
-      subjectEn: "Physics",
-      qualification: "MSc",
-      departmentBn: "Science",
-      departmentEn: "Science",
-      phone: "01711111111",
-      createdAt: ts,
-      updatedAt: ts,
-    })
+    userADb.collection("schools").doc("sch_alpha").collection("notices").where("published", "==", true).get()
   );
-  await assertSucceeds(regularDb.collection("teachers").get());
 
-  // Students: strictly Admin-only writes; non-admins blocked from creating/updating/deleting students
-  await assertFails(
-    regularDb.collection("students").doc("st_unauth").set({
-      ownerId: ALICE_UID,
-      studentId: "MKGS-2026-205",
-      nameBn: "Alice",
-      nameEn: "Alice",
-      className: "Class 9",
-      section: "Section A",
-      roll: "205",
-      bloodGroup: "O+",
-      gpa: "Pending",
-      dateOfBirth: "",
-      gender: "Female",
-      fatherName: "",
-      motherName: "",
-      guardianName: "Parent",
-      emergencyPhone: "01722222222",
-      address: "",
-      admissionDate: "",
-      academicYear: "2026",
-      status: "Active",
-      userId: "alice205",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertSucceeds(
-    adminDb.collection("students").doc("st_alice").set({
-      ownerId: ADMIN_UID,
-      studentId: "MKGS-2026-205",
-      nameBn: "Alice",
-      nameEn: "Alice",
-      className: "Class 9",
-      section: "Section A",
-      roll: "205",
-      bloodGroup: "O+",
-      gpa: "Pending",
-      dateOfBirth: "",
-      gender: "Female",
-      fatherName: "",
-      motherName: "",
-      guardianName: "Parent",
-      emergencyPhone: "01722222222",
-      address: "",
-      admissionDate: "",
-      academicYear: "2026",
-      status: "Active",
-      userId: "alice205",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertFails(bobDb.collection("students").doc("st_alice").get());
-  await assertFails(regularDb.collection("students").doc("st_alice").delete());
-  await assertSucceeds(adminDb.collection("students").doc("st_alice").get());
+  // Draft notice and other school completely hidden
+  await assertFails(userADb.collection("schools").doc("sch_alpha").collection("notices").doc("nt_a_draft").get());
+  await assertFails(userADb.collection("schools").doc("sch_beta").get());
+  await assertFails(userADb.collection("schools").doc("sch_beta").collection("students").get());
+  await assertFails(userADb.collection("schools").doc("sch_beta").collection("notices").where("published", "==", true).get());
 
-  // Blood Donors: strictly Admin-only writes; signed-in users can read available donors
-  await assertFails(
-    regularDb.collection("blood_donors").doc("donor_unauth").set({
-      ownerId: ALICE_UID,
-      nameBn: "Alice",
-      nameEn: "Alice",
-      bloodGroup: "O+",
-      roleBn: "Student",
-      roleEn: "Student",
-      areaBn: "Kurigram",
-      areaEn: "Kurigram",
-      phone: "01722222222",
-      available: true,
-      consented: true,
-      verified: false,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertSucceeds(
-    adminDb.collection("blood_donors").doc("donor_1").set({
-      ownerId: ADMIN_UID,
-      nameBn: "Alice",
-      nameEn: "Alice",
-      bloodGroup: "O+",
-      roleBn: "Student",
-      roleEn: "Student",
-      areaBn: "Kurigram",
-      areaEn: "Kurigram",
-      phone: "01722222222",
-      available: true,
-      consented: true,
-      verified: true,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertSucceeds(bobDb.collection("blood_donors").where("available", "==", true).get());
-  await assertFails(bobDb.collection("blood_donors").doc("donor_1").delete());
-
-  // Blood Requests: strictly Admin-only writes; signed-in users can read OPEN requests
-  await assertFails(
-    regularDb.collection("blood_requests").doc("breq_unauth").set({
-      ownerId: ALICE_UID,
-      patientName: "Karim Mia",
-      bloodGroup: "AB-",
-      unitsNeeded: "1 Bag",
-      hospitalOrArea: "Kurigram Sadar",
-      contactPhone: "01733333333",
-      urgency: "Urgent",
-      status: "OPEN",
-      createdAt: ts,
-    })
-  );
-  await assertSucceeds(
-    adminDb.collection("blood_requests").doc("breq_1").set({
-      ownerId: ADMIN_UID,
-      patientName: "Karim Mia",
-      bloodGroup: "AB-",
-      unitsNeeded: "1 Bag",
-      hospitalOrArea: "Kurigram Sadar",
-      contactPhone: "01733333333",
-      urgency: "Urgent",
-      status: "OPEN",
-      createdAt: ts,
-    })
-  );
-  await assertSucceeds(bobDb.collection("blood_requests").where("status", "==", "OPEN").get());
-  await assertFails(bobDb.collection("blood_requests").doc("breq_1").delete());
+  // User cannot mutate school students or notices
+  await assertFails(userADb.collection("schools").doc("sch_alpha").collection("students").doc("st_a1").delete());
+  await assertFails(userADb.collection("schools").doc("sch_alpha").collection("notices").doc("nt_a_pub").delete());
 });
-
-test("Non-admins cannot set ADMIN/TEACHER portalMode and results/admit_cards enforce strict owner isolation", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
-    email: "alice@school.edu",
-    email_verified: true,
-  }).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID, {
-    email: "bob@school.edu",
-    email_verified: true,
-  }).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: ADMIN_EMAIL,
-    email_verified: true,
-  }).firestore();
-  const ts = pastTime(10000);
-
-  // Regular user cannot create or update profile with ADMIN or TEACHER portalMode
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      displayName: "Alice",
-      portalMode: "ADMIN",
-      preferredLanguage: "BN",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      displayName: "Alice",
-      portalMode: "TEACHER",
-      preferredLanguage: "BN",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Admin creates a published result and admit card owned by ADMIN_UID (not Bob)
-  await assertSucceeds(
-    adminDb.collection("results").doc("res_104").set({
-      ownerId: ADMIN_UID,
-      studentId: "MKGS-2026-104",
-      studentNameBn: "তাহমিদুর",
-      studentNameEn: "Tahmidur",
-      roll: "104",
-      className: "Class 10",
-      section: "Section A",
-      examName: "Annual 2026",
-      subjectMarksJson: "[]",
-      totalMarks: 450,
-      totalFullMarks: 500,
-      gpa: "5.00",
-      grade: "A+",
-      position: "1st",
-      remarksBn: "ভালো",
-      remarksEn: "Good",
-      published: true,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertSucceeds(
-    adminDb.collection("admit_cards").doc("ac_104").set({
-      ownerId: ADMIN_UID,
-      studentId: "MKGS-2026-104",
-      studentNameBn: "তাহমিদুর",
-      studentNameEn: "Tahmidur",
-      className: "Class 10",
-      section: "Section A",
-      roll: "104",
-      examName: "Annual 2026",
-      examSession: "2026",
-      examDateRange: "01 Dec - 09 Dec",
-      examCenterEn: "Main Campus",
-      instructionsEn: "Bring ID",
-      published: true,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Another student (Bob) CANNOT read or list another student's result or admit card even when published == true
-  await assertFails(bobDb.collection("results").doc("res_104").get());
-  await assertFails(bobDb.collection("results").where("published", "==", true).get());
-  await assertFails(bobDb.collection("admit_cards").doc("ac_104").get());
-  await assertFails(bobDb.collection("admit_cards").where("published", "==", true).get());
-
-  // Non-admins cannot mutate results or admit_cards
-  await assertFails(bobDb.collection("results").doc("res_104").delete());
-  await assertFails(aliceDb.collection("admit_cards").doc("ac_104").delete());
-
-  // Admin can read both
-  await assertSucceeds(adminDb.collection("results").doc("res_104").get());
-  await assertSucceeds(adminDb.collection("admit_cards").doc("ac_104").get());
-});
-
-test("White-label school_config is readable by signed-in users and writable strictly by Master Admin", async () => {
-  const unauthDb = testEnv.unauthenticatedContext().firestore();
-  const studentDb = testEnv.authenticatedContext(ALICE_UID, {
-    email: "alice@school.edu",
-    email_verified: true,
-  }).firestore();
-  const directorUid = "director_uid_1";
-  const directorDb = testEnv.authenticatedContext(directorUid, {
-    email: "director@school.edu",
-    email_verified: true,
-  }).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: ADMIN_EMAIL,
-    email_verified: true,
-  }).firestore();
-  const ts = pastTime(10000);
-
-  // Register a DIRECTOR in /admins (not MASTER_ADMIN) to verify even Directors cannot overwrite white-label school_config
-  await assertSucceeds(
-    adminDb.collection("admins").doc(directorUid).set({
-      userId: directorUid,
-      email: "director@school.edu",
-      role: "DIRECTOR",
-      createdAt: ts,
-    })
-  );
-
-  const validConfigPayload = {
-    ownerId: ADMIN_UID,
-    schoolShortNameBn: "আইডিয়াল স্কুল",
-    schoolShortNameEn: "Ideal School",
-    schoolFullNameBn: "ঢাকা আইডিয়াল হাই স্কুল",
-    schoolFullNameEn: "Dhaka Ideal High School",
-    schoolCodePrefix: "DIHS",
-    locationShortBn: "ঢাকা",
-    locationShortEn: "Dhaka",
-    eiinNumber: "108555",
-    establishedYear: "1998",
-    bkashNumber: "01799-112233",
-    nagadNumber: "01899-445566",
-    rocketNumber: "01999-7788990",
-    heroTitleBn: "স্বাগতম ঢাকা আইডিয়াল হাই স্কুল",
-    heroTitleEn: "Welcome to Dhaka Ideal High School",
-    heroTaglineBn: "আধুনিক শিক্ষার ক্যাম্পাস",
-    heroTaglineEn: "Modern education campus",
-    heroBadgeBn: "স্বীকৃত শিক্ষা প্রতিষ্ঠান",
-    heroBadgeEn: "Accredited Institution",
-    principalNameBn: "ড. করিম উদ্দিন",
-    principalNameEn: "Dr. Karim Uddin",
-    principalDesignationBn: "প্রধান শিক্ষক",
-    principalDesignationEn: "Principal",
-    principalQuoteBn: "শিক্ষাই আলো",
-    principalQuoteEn: "Education is light",
-    addressBn: "মিরপুর, ঢাকা",
-    addressEn: "Mirpur, Dhaka",
-    officePhone: "+880 1799-000111",
-    hotline: "16222",
-    emergencyHelpline: "+880 1799-999111",
-    email: "info@dihs.edu.bd",
-    hoursBn: "রবি - বৃহঃ",
-    hoursEn: "Sun - Thu",
-    smsSenderId: "DIHS-SCHOOL",
-    createdAt: ts,
-    updatedAt: ts,
-  };
-
-  // Unauthenticated read blocked
-  await assertFails(unauthDb.collection("school_config").doc("institution").get());
-
-  // Student and non-Master-Admin Director cannot write /school_config
-  await assertFails(
-    studentDb.collection("school_config").doc("institution").set({ ...validConfigPayload, ownerId: ALICE_UID })
-  );
-  await assertFails(
-    directorDb.collection("school_config").doc("institution").set({ ...validConfigPayload, ownerId: directorUid })
-  );
-
-  // Master Admin creates /school_config/institution
-  await assertSucceeds(adminDb.collection("school_config").doc("institution").set(validConfigPayload));
-
-  // Signed-in users can read the institution config
-  await assertSucceeds(studentDb.collection("school_config").doc("institution").get());
-
-  // Non-Master-Admin Director cannot update it
-  await assertFails(
-    directorDb.collection("school_config").doc("institution").update({
-      schoolFullNameEn: "Tampered School",
-      updatedAt: pastTime(500),
-    })
-  );
-
-  // Master Admin updates it cleanly
-  await assertSucceeds(
-    adminDb.collection("school_config").doc("institution").update({
-      schoolShortNameEn: "DIHS Portal",
-      updatedAt: pastTime(500),
-    })
-  );
-});
-

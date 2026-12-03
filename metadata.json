@@ -1,6 +1,6 @@
 {
-  "name": "মোগলবাসা স্কুল",
-  "description": "Mogolbasa Kindergarten & Garden School mobile-first portal and campus management app.",
+  "name": "miraj cse multiple apps project",
+  "description": "Multi-school campus management platform with Master Admin global control, isolated per-school Porichalok and 1-20+ Teacher panels, separate school data files, camera ID attendance scanning, and automated parent SIM SMS alerts.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

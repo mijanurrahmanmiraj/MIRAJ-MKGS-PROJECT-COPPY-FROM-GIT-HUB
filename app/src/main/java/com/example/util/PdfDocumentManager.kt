@@ -40,28 +40,16 @@ object PdfDocumentManager {
         }
     }
 
-    private fun loadSchoolLogoBitmap(context: Context, customLogoUri: String?): Bitmap? {
-        if (!customLogoUri.isNullOrBlank()) {
-            try {
-                val parsed = Uri.parse(customLogoUri)
-                val customBmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val source = ImageDecoder.createSource(context.contentResolver, parsed)
-                    ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-                        decoder.isMutableRequired = false
-                    }
-                } else {
-                    context.contentResolver.openInputStream(parsed)?.use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
-                }
-                if (customBmp != null) return customBmp
-            } catch (_: Exception) { }
-        }
-        return try {
-            BitmapFactory.decodeResource(context.resources, R.drawable.img_school_icon_fg)
-        } catch (_: Exception) {
-            null
-        }
+    private fun loadSchoolLogoBitmap(
+        context: Context,
+        customLogoUri: String?,
+        codePrefix: String? = null
+    ): Bitmap? {
+        return SchoolVisualResources.loadBitmapFromUriOrResource(
+            context = context,
+            uriString = customLogoUri,
+            codePrefix = codePrefix
+        )
     }
 
     private fun drawSchoolHeader(
@@ -85,7 +73,7 @@ object PdfDocumentManager {
 
         // School emblem thumbnail (custom logo or default emblem)
         try {
-            val logoBmp = loadSchoolLogoBitmap(context, schoolConfig.customLogoUri)
+            val logoBmp = loadSchoolLogoBitmap(context, schoolConfig.customLogoUri, schoolConfig.schoolCodePrefix)
             if (logoBmp != null) {
                 val dst = RectF(MARGIN + 14f, MARGIN + 15f, MARGIN + 64f, MARGIN + 65f)
                 canvas.drawBitmap(logoBmp, null, dst, null)

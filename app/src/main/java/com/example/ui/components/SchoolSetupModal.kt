@@ -206,27 +206,16 @@ fun SchoolSetupModalContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (!cfg.customLogoUri.isNullOrBlank()) {
-                    AsyncImage(
-                        model = cfg.customLogoUri,
-                        contentDescription = if (isBn) "স্কুল লোগো" else "Custom school logo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_school_icon_fg),
-                        contentDescription = if (isBn) "ডিফল্ট লোগো" else "Default school emblem",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, ext.cardBorder, CircleShape)
-                    )
-                }
+                com.example.util.SchoolLogoImage(
+                    logoUri = cfg.customLogoUri,
+                    codePrefix = cfg.schoolCodePrefix,
+                    contentDescription = if (isBn) "স্কুল লোগো" else "School emblem",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                )
 
                 Column(
                     modifier = Modifier.weight(1f),

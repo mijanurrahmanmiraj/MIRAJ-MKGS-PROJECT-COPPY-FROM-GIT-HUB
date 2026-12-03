@@ -129,7 +129,7 @@ fun AcademicTabScreen(
                 val availableClasses = if (uiState.isStudent && uiState.currentUser?.className != null) {
                     listOf(uiState.currentUser.className)
                 } else {
-                    ALL_SCHOOL_CLASSES
+                    uiState.schoolConfig.effectiveClasses
                 }
                 val activeClass = if (uiState.selectedClassFilter in availableClasses) {
                     uiState.selectedClassFilter
@@ -284,7 +284,7 @@ fun AcademicTabScreen(
                 val availableClasses = if (uiState.isStudent && uiState.currentUser?.className != null) {
                     listOf(uiState.currentUser.className)
                 } else {
-                    ALL_SCHOOL_CLASSES
+                    uiState.schoolConfig.effectiveClasses
                 }
                 val activeClass = if (uiState.selectedClassFilter in availableClasses) {
                     uiState.selectedClassFilter
@@ -483,7 +483,7 @@ fun AcademicTabScreen(
                                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                (listOf("ALL") + ALL_SCHOOL_CLASSES).forEach { cls ->
+                                (listOf("ALL") + uiState.schoolConfig.effectiveClasses).forEach { cls ->
                                     FilterChip(
                                         selected = uiState.selectedResultClassFilter == cls,
                                         onClick = { viewModel.updateResultClassFilter(cls) },
@@ -707,6 +707,7 @@ fun AcademicTabScreen(
             initial = editingRoutine,
             defaultClass = uiState.selectedClassFilter,
             isBangla = isBn,
+            allowedClasses = uiState.schoolConfig.effectiveClasses,
             onDismiss = { showRoutineDialog = false },
             onSave = { item ->
                 viewModel.upsertExamRoutine(item).onSuccess {
@@ -737,6 +738,7 @@ fun AcademicTabScreen(
             initial = editingSyllabus,
             defaultClass = uiState.selectedClassFilter,
             isBangla = isBn,
+            allowedClasses = uiState.schoolConfig.effectiveClasses,
             onDismiss = { showSyllabusDialog = false },
             onSave = { item ->
                 viewModel.upsertSyllabus(item).onSuccess {
@@ -1132,7 +1134,7 @@ fun StudentsTabScreen(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    (listOf("ALL") + ALL_SCHOOL_CLASSES).forEach { cls ->
+                    (listOf("ALL") + uiState.schoolConfig.effectiveClasses).forEach { cls ->
                         val count = if (cls == "ALL") uiState.admitCards.size else uiState.admitCards.count { it.className == cls }
                         FilterChip(
                             selected = uiState.selectedAdmitClassFilter == cls,
@@ -1286,7 +1288,7 @@ fun StudentsTabScreen(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    (listOf("ALL") + ALL_SCHOOL_CLASSES).forEach { cls ->
+                    (listOf("ALL") + uiState.schoolConfig.effectiveClasses).forEach { cls ->
                         val count = if (cls == "ALL") uiState.studentsDirectory.size else uiState.studentsDirectory.count { it.className == cls }
                         FilterChip(
                             selected = uiState.selectedStudentDirClassFilter == cls,
@@ -1610,8 +1612,10 @@ fun AdmissionFeesTabScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
+                    val admissionRangeBn = if (uiState.schoolConfig.hasClass9Groups) "প্লে থেকে ৯ম শ্রেণিতে" else "প্লে থেকে ৫ম শ্রেণিতে"
+                    val admissionRangeEn = if (uiState.schoolConfig.hasClass9Groups) "Play – Class 9" else "Play – Class 5"
                     Text(
-                        text = if (isBn) "প্লে থেকে ৯ম শ্রেণিতে অনলাইন ভর্তি ও আবেদন ট্র্যাকিং" else "Online Admission & Application Tracking (Play – Class 9)",
+                        text = if (isBn) "$admissionRangeBn অনলাইন ভর্তি ও আবেদন ট্র্যাকিং" else "Online Admission & Application Tracking ($admissionRangeEn)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White

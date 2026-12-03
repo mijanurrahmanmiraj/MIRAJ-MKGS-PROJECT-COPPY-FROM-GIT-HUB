@@ -153,11 +153,11 @@ fun StudentAcademicPortalCard(
                 )
             }
 
-            // 3. Class Dropdown (Play .. Class 9)
+            // 3. Class Dropdown (School-specific classes)
             PortalEmeraldDropdown(
                 label = if (isBn) "শ্রেণি (Class)" else "Class",
                 selectedValue = uiState.portalClass,
-                options = PORTAL_CLASSES,
+                options = uiState.schoolConfig.effectiveAdmissionClasses,
                 optionDisplay = { it },
                 onSelect = { viewModel.selectPortalClass(it) },
                 emeraldColor = ext.emerald,

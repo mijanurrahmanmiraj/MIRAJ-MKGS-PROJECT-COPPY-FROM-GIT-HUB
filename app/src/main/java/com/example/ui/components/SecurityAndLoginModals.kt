@@ -27,8 +27,6 @@ import com.example.model.*
 import com.example.ui.theme.*
 import com.example.viewmodel.PortalUiState
 import com.example.viewmodel.PortalViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 private enum class LoginModalMode {
     SIGN_IN,
@@ -58,12 +56,17 @@ fun LoginModalContent(
 
     var phoneInput by remember { mutableStateOf("") }
     var phoneGuestName by remember { mutableStateOf("") }
-    var googleError by remember { mutableStateOf<String?>(null) }
 
     // Student Self-Registration state
+    val allowedRegClasses = uiState.schoolConfig.effectiveClasses
     var regFullName by remember { mutableStateOf("") }
     var regStudentId by remember { mutableStateOf("") }
-    var regClassName by remember { mutableStateOf("Class 10") }
+    var regClassName by remember(allowedRegClasses) {
+        mutableStateOf(
+            if ("Class 10" in allowedRegClasses) "Class 10"
+            else (allowedRegClasses.lastOrNull() ?: "Class 5")
+        )
+    }
     var regSection by remember { mutableStateOf("Section A") }
     var regSession by remember { mutableStateOf("2026") }
     var regRoll by remember { mutableStateOf("") }
@@ -128,7 +131,7 @@ fun LoginModalContent(
 
     when (modalMode) {
         LoginModalMode.SIGN_IN -> {
-            // Fast Login + Google / Gmail One-Tap Card
+            // Fast Login One-Tap Card
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = ext.softBlueCard,
@@ -145,36 +148,9 @@ fun LoginModalContent(
                     ) {
                         Icon(Icons.Rounded.Bolt, contentDescription = null, tint = ext.orangeAction)
                         Text(
-                            text = if (isBn) "গুগল / জিমেইল ও ফাস্ট লগইন" else "Google / Gmail & Fast Login",
+                            text = if (isBn) "ফাস্ট স্টুডেন্ট লগইন" else "Fast Student Login",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    GoogleSignInButton(
-                        onAuthSuccess = {
-                            googleError = null
-                            val fbUser = Firebase.auth.currentUser
-                            viewModel.completeGoogleSignInLogin(fbUser?.email, fbUser?.displayName)
-                                .onSuccess { acc ->
-                                    onShowMessage(
-                                        if (isBn) "গুগল লগইন সফল! স্বাগতম, ${acc.displayNameBn}" else "Google Sign-In successful! Welcome, ${acc.displayNameEn}"
-                                    )
-                                }
-                                .onFailure { err ->
-                                    googleError = err.message
-                                }
-                        },
-                        onAuthError = { msg -> googleError = msg },
-                        isBangla = isBn
-                    )
-
-                    if (!googleError.isNullOrBlank()) {
-                        Text(
-                            text = googleError ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ext.roseAccent,
-                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -413,9 +389,9 @@ fun LoginModalContent(
                         )
                         Text(
                             text = if (isBn) {
-                                "আপনার প্রোফাইলে প্রবেশ করতে 'সাইন ইন' ট্যাবে গিয়ে গুগল, জিমেইল, ফোন নম্বর অথবা ফাস্ট লগইন ব্যবহার করুন।"
+                                "আপনার প্রোফাইলে প্রবেশ করতে 'সাইন ইন' ট্যাবে গিয়ে জিমেইল, ইউজার আইডি, ফোন নম্বর অথবা ফাস্ট লগইন ব্যবহার করুন।"
                             } else {
-                                "To access your profile, switch to Sign In and use Google, Gmail, Phone Number, or Fast Login."
+                                "To access your profile, switch to Sign In and use Gmail, User ID, Phone Number, or Fast Login."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = InkPrimary
@@ -468,7 +444,7 @@ fun LoginModalContent(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                ALL_SCHOOL_CLASSES.forEach { cls ->
+                allowedRegClasses.forEach { cls ->
                     FilterChip(selected = regClassName == cls, onClick = { regClassName = cls }, label = { Text(cls) })
                 }
             }
@@ -1261,7 +1237,6 @@ fun ControlAdminLoginModalContent(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var showChangeRequestForm by remember { mutableStateOf(false) }
-    var googleError by remember { mutableStateOf<String?>(null) }
 
     // Credential Change Request fields
     var reqUserId by remember { mutableStateOf("") }
@@ -1596,36 +1571,6 @@ fun ControlAdminLoginModalContent(
             Icon(Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(text = roleLoginLabel, fontWeight = FontWeight.Bold)
-        }
-
-        HorizontalDivider(color = ext.cardBorder)
-
-        GoogleSignInButton(
-            onAuthSuccess = {
-                googleError = null
-                val fbUser = Firebase.auth.currentUser
-                viewModel.completeGoogleSignInLogin(fbUser?.email, fbUser?.displayName)
-                    .onSuccess { acc ->
-                        onShowMessage(
-                            if (isBn) "Google অ্যাকাউন্ট দিয়ে প্রবেশ সফল: ${acc.displayNameBn}" else "Signed in with Google: ${acc.displayNameEn}"
-                        )
-                    }
-                    .onFailure { err ->
-                        googleError = err.message
-                    }
-            },
-            onAuthError = { msg -> googleError = msg },
-            labelText = if (isBn) "Google অ্যাকাউন্ট দিয়ে সরাসরি প্রবেশ করুন" else "Sign in directly with Google Account",
-            isBangla = isBn
-        )
-
-        if (!googleError.isNullOrBlank()) {
-            Text(
-                text = googleError ?: "",
-                style = MaterialTheme.typography.bodySmall,
-                color = ext.roseAccent,
-                fontWeight = FontWeight.SemiBold
-            )
         }
     } else {
         // Inline Master Admin Approval Request View

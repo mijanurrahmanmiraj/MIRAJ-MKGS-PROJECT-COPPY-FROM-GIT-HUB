@@ -48,7 +48,10 @@ fun PortalTopHeader(
     onLanguageToggle: () -> Unit,
     onNotificationsClick: () -> Unit,
     onAuthClick: () -> Unit,
-    onSelectPortalMode: (PortalMode) -> Unit
+    onSelectPortalMode: (PortalMode) -> Unit,
+    onOpenMultiSchoolCloud: (() -> Unit)? = null,
+    canSwitchSchool: Boolean = false,
+    onOpenSchoolPicker: (() -> Unit)? = null
 ) {
     val ext = LocalPortalColors.current
     val isBn = uiState.isBangla
@@ -90,37 +93,61 @@ fun PortalTopHeader(
                     .size(34.dp)
                     .clip(CircleShape)
                     .border(1.5.dp, ext.cardBorder, CircleShape)
-                if (!uiState.schoolConfig.customLogoUri.isNullOrBlank()) {
-                    AsyncImage(
-                        model = uiState.schoolConfig.customLogoUri,
-                        contentDescription = if (isBn) "স্কুল লোগো" else "School emblem",
-                        contentScale = ContentScale.Crop,
-                        modifier = logoModifier
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_school_icon_fg),
-                        contentDescription = if (isBn) "স্কুল লোগো" else "School emblem",
-                        contentScale = ContentScale.Crop,
-                        modifier = logoModifier
-                    )
-                }
+                com.example.util.SchoolLogoImage(
+                    logoUri = uiState.schoolConfig.customLogoUri,
+                    codePrefix = uiState.schoolConfig.schoolCodePrefix,
+                    contentDescription = if (isBn) "স্কুল লোগো" else "School emblem",
+                    contentScale = ContentScale.Crop,
+                    modifier = logoModifier
+                )
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (canSwitchSchool && onOpenSchoolPicker != null) {
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onOpenSchoolPicker)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    .testTag("top_header_school_title_button")
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = if (isBn) uiState.schoolConfig.schoolShortNameBn else uiState.schoolConfig.schoolShortNameEn,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (canSwitchSchool && onOpenSchoolPicker != null) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapHoriz,
+                                contentDescription = if (isBn) "স্কুল পরিবর্তন করুন" else "Switch school",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
                     Text(
-                        text = if (isBn) uiState.schoolConfig.schoolShortNameBn else uiState.schoolConfig.schoolShortNameEn,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (isBn) "স্মার্ট ক্যাম্পাস পোর্টাল" else "Smart Campus Portal",
+                        text = if (canSwitchSchool && onOpenSchoolPicker != null) {
+                            if (isBn) "ট্যাপ করে স্কুল বদলান" else "Tap to switch school"
+                        } else {
+                            if (isBn) "স্মার্ট ক্যাম্পাস পোর্টাল" else "Smart Campus Portal"
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = ext.mutedText,
+                        color = if (canSwitchSchool && onOpenSchoolPicker != null) MaterialTheme.colorScheme.primary else ext.mutedText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -272,6 +299,72 @@ fun PortalTopHeader(
                             fontWeight = FontWeight.SemiBold,
                             color = if (uiState.isControlMode && uiState.isStaffOrAdmin) Color.White else MaterialTheme.colorScheme.onSurface
                         )
+                    }
+                }
+
+                if (onOpenMultiSchoolCloud != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = ext.emeraldTint,
+                        border = BorderStroke(1.dp, ext.emerald.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenMultiSchoolCloud)
+                            .testTag("open_multi_school_cloud_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Domain,
+                                contentDescription = null,
+                                tint = ext.emerald,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isBn) "মাল্টি-স্কুল" else "Multi-School",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = ext.emerald,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                if (canSwitchSchool && onOpenSchoolPicker != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenSchoolPicker)
+                            .testTag("top_select_school_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapHoriz,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isBn) "স্কুল বদলান" else "Switch School",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
@@ -509,7 +602,10 @@ fun PortalNavigationDrawerContent(
     onToggleTheme: () -> Unit,
     onShareApp: () -> Unit,
     onShowMessage: (String) -> Unit,
-    onCloseDrawer: () -> Unit
+    onCloseDrawer: () -> Unit,
+    onOpenMultiSchoolCloud: (() -> Unit)? = null,
+    canSwitchSchool: Boolean = false,
+    onOpenSchoolPicker: (() -> Unit)? = null
 ) {
     val ext = LocalPortalColors.current
     val isBn = uiState.isBangla
@@ -551,11 +647,20 @@ fun PortalNavigationDrawerContent(
                                         .clip(CircleShape)
                                         .border(1.5.dp, Color.White, CircleShape)
                                 )
-                            } else {
+                            } else if (loggedUser?.role == UserRole.STUDENT) {
                                 Image(
-                                    painter = painterResource(
-                                        id = if (loggedUser?.role == UserRole.STUDENT) R.drawable.img_student_avatar else R.drawable.img_school_icon_fg
-                                    ),
+                                    painter = painterResource(id = R.drawable.img_student_avatar),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, Color.White, CircleShape)
+                                )
+                            } else {
+                                com.example.util.SchoolLogoImage(
+                                    logoUri = uiState.schoolConfig.customLogoUri,
+                                    codePrefix = uiState.schoolConfig.schoolCodePrefix,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
@@ -757,6 +862,36 @@ fun PortalNavigationDrawerContent(
                 modifier = Modifier.height(48.dp)
             )
 
+            if (canSwitchSchool && onOpenSchoolPicker != null) {
+                NavigationDrawerItem(
+                    label = { Text(if (isBn) "স্কুল নির্বাচন / পরিবর্তন করুন" else "Select / Switch School") },
+                    selected = false,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenSchoolPicker()
+                    },
+                    icon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("drawer_select_school_button")
+                )
+            }
+
+            if (onOpenMultiSchoolCloud != null) {
+                NavigationDrawerItem(
+                    label = { Text(if (isBn) "মাল্টি-স্কুল পোর্টাল" else "Multi-School Platform") },
+                    selected = false,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenMultiSchoolCloud()
+                    },
+                    icon = { Icon(Icons.Rounded.Domain, contentDescription = null, tint = ext.emerald) },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("drawer_multi_school_button")
+                )
+            }
+
             if (uiState.isMasterAdmin) {
                 NavigationDrawerItem(
                     label = { Text(if (isBn) "যেকোনো স্কুল সেটআপ (হোয়াইট-লেবেল)" else "Any School Setup (White-Label)") },
@@ -900,20 +1035,6 @@ fun PortalNavigationDrawerContent(
                     .height(48.dp)
                     .testTag("drawer_one_touch_lock_button")
             )
-
-            if (!uiState.googleUserEmail.isNullOrBlank()) {
-                OutlinedButton(
-                    onClick = {
-                        onCloseDrawer()
-                        onGoogleSignOut()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isBn) "গুগল সাইন আউট" else "Sign Out Google")
-                }
-            }
         }
     }
 }

@@ -81,6 +81,7 @@ fun HomeDashboardContent(
             // 2. Hero School Banner Card
             HeroSchoolBannerCard(
                 hero = uiState.heroInfo,
+                schoolCodePrefix = uiState.schoolConfig.schoolCodePrefix,
                 isBangla = uiState.isBangla,
                 canEdit = uiState.canEditWebsiteAndFinancials,
                 onEditClick = { onOpenModal(ActiveModal.EDIT_HERO) },
@@ -240,6 +241,7 @@ private fun PortalModeContextPill(
 @Composable
 fun HeroSchoolBannerCard(
     hero: HeroBannerInfo,
+    schoolCodePrefix: String = "MKGHS",
     isBangla: Boolean,
     canEdit: Boolean,
     onEditClick: () -> Unit,
@@ -259,22 +261,14 @@ fun HeroSchoolBannerCard(
                 .fillMaxWidth()
                 .heightIn(min = 276.dp)
         ) {
-            // Campus photo background
-            if (hero.customBannerUri != null) {
-                AsyncImage(
-                    model = hero.customBannerUri,
-                    contentDescription = if (isBangla) "ক্যাম্পাস ছবি" else "Campus banner photo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
-            } else {
-                Image(
-                    painter = painterResource(id = R.drawable.img_campus_banner),
-                    contentDescription = if (isBangla) "ক্যাম্পাস ছবি" else "Campus banner photo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
-            }
+            // Campus photo background (per-school bundled or custom banner)
+            com.example.util.SchoolBannerImage(
+                bannerUri = hero.customBannerUri?.toString(),
+                codePrefix = schoolCodePrefix,
+                contentDescription = if (isBangla) "ক্যাম্পাস ছবি" else "Campus banner photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
 
             // Rich deep-navy readability gradient scrim
             Box(

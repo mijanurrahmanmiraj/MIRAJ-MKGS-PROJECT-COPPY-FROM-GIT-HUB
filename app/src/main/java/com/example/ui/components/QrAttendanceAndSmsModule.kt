@@ -255,7 +255,7 @@ fun SmartQrAttendanceSection(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    (listOf("ALL") + ALL_SCHOOL_CLASSES).forEach { cls ->
+                    (listOf("ALL") + uiState.schoolConfig.effectiveClasses).forEach { cls ->
                         FilterChip(
                             selected = uiState.qrAttendanceClassFilter == cls,
                             onClick = { viewModel.setQrAttendanceClassFilter(cls) },
@@ -1233,7 +1233,7 @@ fun CameraQrScannerDialog(
                         }
                         val barcodeScanner = remember {
                             val options = BarcodeScannerOptions.Builder()
-                                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                                .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
                                 .build()
                             BarcodeScanning.getClient(options)
                         }

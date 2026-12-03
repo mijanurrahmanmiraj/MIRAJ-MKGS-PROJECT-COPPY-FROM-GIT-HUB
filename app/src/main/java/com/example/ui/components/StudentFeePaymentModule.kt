@@ -106,11 +106,11 @@ fun StudentFeePaymentSectionCard(
 
             HorizontalDivider(color = ext.emerald.copy(alpha = 0.16f))
 
-            // Class Dropdown (Play .. Class 9)
+            // Class Dropdown (School-specific classes)
             FeeDropdownField(
                 label = if (isBn) "শ্রেণি নির্বাচন করুন (Class)" else "Select Class",
                 selectedValue = uiState.feePortalClass,
-                options = PORTAL_CLASSES,
+                options = uiState.schoolConfig.effectiveAdmissionClasses,
                 onSelect = { viewModel.selectFeePortalClass(it) },
                 emeraldColor = ext.emerald,
                 testTag = "fee_class_dropdown"

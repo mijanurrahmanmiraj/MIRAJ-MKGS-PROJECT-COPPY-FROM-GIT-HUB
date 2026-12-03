@@ -35,11 +35,19 @@ fun AddEditExamRoutineDialog(
     initial: ExamRoutineItem?,
     defaultClass: String,
     isBangla: Boolean,
+    allowedClasses: List<String> = ALL_SCHOOL_CLASSES,
     onDismiss: () -> Unit,
     onSave: (ExamRoutineItem) -> Unit
 ) {
     val ext = LocalPortalColors.current
-    var className by remember { mutableStateOf(initial?.className ?: defaultClass) }
+    val classOptions = allowedClasses.ifEmpty { ALL_SCHOOL_CLASSES }
+    var className by remember {
+        mutableStateOf(
+            initial?.className?.takeIf { it in classOptions }
+                ?: defaultClass.takeIf { it in classOptions }
+                ?: classOptions.last()
+        )
+    }
     var section by remember { mutableStateOf(initial?.section ?: "Section A") }
     var examName by remember { mutableStateOf(initial?.examName ?: "Annual Examination 2026") }
     var subjectBn by remember { mutableStateOf(initial?.subjectBn ?: "") }
@@ -78,7 +86,7 @@ fun AddEditExamRoutineDialog(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    ALL_SCHOOL_CLASSES.forEach { cls ->
+                    classOptions.forEach { cls ->
                         FilterChip(selected = className == cls, onClick = { className = cls }, label = { Text(cls) })
                     }
                 }
@@ -150,11 +158,19 @@ fun AddEditSyllabusDialog(
     initial: SyllabusItem?,
     defaultClass: String,
     isBangla: Boolean,
+    allowedClasses: List<String> = ALL_SCHOOL_CLASSES,
     onDismiss: () -> Unit,
     onSave: (SyllabusItem) -> Unit
 ) {
     val ext = LocalPortalColors.current
-    var className by remember { mutableStateOf(initial?.className ?: defaultClass) }
+    val classOptions = allowedClasses.ifEmpty { ALL_SCHOOL_CLASSES }
+    var className by remember {
+        mutableStateOf(
+            initial?.className?.takeIf { it in classOptions }
+                ?: defaultClass.takeIf { it in classOptions }
+                ?: classOptions.last()
+        )
+    }
     var subjectBn by remember { mutableStateOf(initial?.subjectBn ?: "") }
     var subjectEn by remember { mutableStateOf(initial?.subjectEn ?: "") }
     var term by remember { mutableStateOf(initial?.term ?: "Annual 2026") }
@@ -185,7 +201,7 @@ fun AddEditSyllabusDialog(
             ) {
                 Text(if (isBangla) "শ্রেণি:" else "Class:", style = MaterialTheme.typography.labelMedium)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ALL_SCHOOL_CLASSES.forEach { cls ->
+                    classOptions.forEach { cls ->
                         FilterChip(selected = className == cls, onClick = { className = cls }, label = { Text(cls) })
                     }
                 }
@@ -245,11 +261,18 @@ fun AddEditResultDialog(
     onSave: (StudentResultItem) -> Unit
 ) {
     val ext = LocalPortalColors.current
+    val classOptions = schoolConfig.effectiveClasses
     var studentId by remember { mutableStateOf(initial?.studentId ?: "${schoolConfig.safeCodePrefix}-2026-104") }
     var studentNameBn by remember { mutableStateOf(initial?.studentNameBn ?: "") }
     var studentNameEn by remember { mutableStateOf(initial?.studentNameEn ?: "") }
     var roll by remember { mutableStateOf(initial?.roll ?: "") }
-    var className by remember { mutableStateOf(initial?.className ?: "Class 10") }
+    var className by remember {
+        mutableStateOf(
+            initial?.className?.takeIf { it in classOptions }
+                ?: classOptions.lastOrNull()
+                ?: "Class 5"
+        )
+    }
     var section by remember { mutableStateOf(initial?.section ?: "Section A") }
     var examName by remember { mutableStateOf(initial?.examName ?: "Annual Examination 2026") }
     var position by remember { mutableStateOf(initial?.position ?: "1st") }
@@ -289,7 +312,7 @@ fun AddEditResultDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ALL_SCHOOL_CLASSES.forEach { cls ->
+                    classOptions.forEach { cls ->
                         FilterChip(selected = className == cls, onClick = { className = cls }, label = { Text(cls) })
                     }
                 }
@@ -415,10 +438,17 @@ fun AddEditAdmitCardDialog(
     onSave: (AdmitCardItem) -> Unit
 ) {
     val ext = LocalPortalColors.current
+    val classOptions = schoolConfig.effectiveClasses
     var studentId by remember { mutableStateOf(initial?.studentId ?: "${schoolConfig.safeCodePrefix}-2026-104") }
     var studentNameBn by remember { mutableStateOf(initial?.studentNameBn ?: "") }
     var studentNameEn by remember { mutableStateOf(initial?.studentNameEn ?: "") }
-    var className by remember { mutableStateOf(initial?.className ?: "Class 10") }
+    var className by remember {
+        mutableStateOf(
+            initial?.className?.takeIf { it in classOptions }
+                ?: classOptions.lastOrNull()
+                ?: "Class 5"
+        )
+    }
     var section by remember { mutableStateOf(initial?.section ?: "Section A") }
     var roll by remember { mutableStateOf(initial?.roll ?: "") }
     var examName by remember { mutableStateOf(initial?.examName ?: "Annual Examination 2026") }
@@ -449,7 +479,7 @@ fun AddEditAdmitCardDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ALL_SCHOOL_CLASSES.forEach { cls ->
+                    classOptions.forEach { cls ->
                         FilterChip(selected = className == cls, onClick = { className = cls }, label = { Text(cls) })
                     }
                 }
@@ -520,11 +550,18 @@ fun AddEditStudentDialog(
     onSave: (StudentDirectoryItem) -> Unit
 ) {
     val ext = LocalPortalColors.current
+    val classOptions = schoolConfig.effectiveClasses
     var nameBn by remember { mutableStateOf(initial?.nameBn ?: "") }
     var nameEn by remember { mutableStateOf(initial?.nameEn ?: "") }
     var studentId by remember { mutableStateOf(initial?.studentId ?: "${schoolConfig.safeCodePrefix}-2026-") }
     var roll by remember { mutableStateOf(initial?.roll ?: "") }
-    var className by remember { mutableStateOf(initial?.className ?: "Class 10") }
+    var className by remember {
+        mutableStateOf(
+            initial?.className?.takeIf { it in classOptions }
+                ?: classOptions.lastOrNull()
+                ?: "Class 5"
+        )
+    }
     var section by remember { mutableStateOf(initial?.section ?: "Section A") }
     var bloodGroup by remember { mutableStateOf(initial?.bloodGroup ?: "A+") }
     var gpa by remember { mutableStateOf(initial?.gpa ?: "Pending") }
@@ -590,7 +627,7 @@ fun AddEditStudentDialog(
 
                 Text(if (isBangla) "শ্রেণি নির্বাচন *:" else "Class *:", style = MaterialTheme.typography.labelMedium)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ALL_SCHOOL_CLASSES.forEach { cls ->
+                    classOptions.forEach { cls ->
                         FilterChip(selected = className == cls, onClick = { className = cls }, label = { Text(cls) })
                     }
                 }

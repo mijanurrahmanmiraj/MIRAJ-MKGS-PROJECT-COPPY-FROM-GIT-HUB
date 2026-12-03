@@ -5,6 +5,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class SchoolRepoAcademicSnapshot(
+    val examRoutines: List<ExamRoutineItem> = emptyList(),
+    val syllabi: List<SyllabusItem> = emptyList(),
+    val results: List<StudentResultItem> = emptyList(),
+    val admitCards: List<AdmitCardItem> = emptyList(),
+    val students: List<StudentDirectoryItem> = emptyList(),
+    val teachers: List<TeacherItem> = emptyList(),
+    val fees: List<FeeRecordItem> = emptyList()
+)
+
 class SchoolRepository {
 
     private val accounts = mutableListOf<UserAccount>()
@@ -27,6 +37,68 @@ class SchoolRepository {
         seedAdmitCards()
         seedFees()
         logAction("SYSTEM", "SYSTEM", "SYSTEM_INIT", "Seeded hashed RBAC accounts & academic records")
+    }
+
+    fun exportAcademicSnapshot(): SchoolRepoAcademicSnapshot = SchoolRepoAcademicSnapshot(
+        examRoutines = examRoutines.toList(),
+        syllabi = syllabi.toList(),
+        results = results.toList(),
+        admitCards = admitCards.toList(),
+        students = students.toList(),
+        teachers = teachers.toList(),
+        fees = fees.toList()
+    )
+
+    fun applyAcademicSnapshot(snapshot: SchoolRepoAcademicSnapshot) {
+        examRoutines.clear()
+        examRoutines += snapshot.examRoutines
+        syllabi.clear()
+        syllabi += snapshot.syllabi
+        results.clear()
+        results += snapshot.results
+        admitCards.clear()
+        admitCards += snapshot.admitCards
+        students.clear()
+        students += snapshot.students
+        teachers.clear()
+        teachers += snapshot.teachers
+        fees.clear()
+        fees += snapshot.fees
+    }
+
+    fun applyExternalMultiSchoolSession(user: MultiSchoolUser, effectiveRole: AppRole = user.role): UserAccount {
+        val mappedRole = when (effectiveRole) {
+            AppRole.MASTER_ADMIN -> UserRole.MASTER_ADMIN
+            AppRole.PORICHALOK -> UserRole.DIRECTOR
+            AppRole.TEACHER_ADMIN -> UserRole.TEACHER
+            AppRole.USER -> UserRole.STUDENT
+        }
+        val syntheticUid = "ms_${user.schoolId}_${user.userId}_${mappedRole.name}"
+        val account = UserAccount(
+            uid = syntheticUid,
+            userId = user.userId,
+            displayNameBn = user.name.ifBlank { user.userId },
+            displayNameEn = user.name.ifBlank { user.userId },
+            role = mappedRole,
+            saltHex = "00",
+            passwordHashHex = "00",
+            isLocked = !user.isActive,
+            email = if (user.emailOrPhone.contains("@")) user.emailOrPhone else "",
+            phone = user.emailOrPhone,
+            teacherPermissions = TeacherPermissions(
+                canManageRoutine = true,
+                canManageSyllabus = true,
+                canManageResult = true,
+                canManageAdmitCard = true
+            )
+        )
+        val idx = accounts.indexOfFirst { it.uid == syntheticUid }
+        if (idx >= 0) {
+            accounts[idx] = account
+        } else {
+            accounts.add(account)
+        }
+        return account
     }
 
     private fun seedAccounts() {

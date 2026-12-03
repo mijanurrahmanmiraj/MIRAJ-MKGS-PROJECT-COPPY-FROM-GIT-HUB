@@ -115,21 +115,13 @@ fun AppMasterLockScreen(
                 .size(88.dp)
                 .clip(CircleShape)
                 .border(3.dp, Color.White, CircleShape)
-            if (!schoolConfig.customLogoUri.isNullOrBlank()) {
-                AsyncImage(
-                    model = schoolConfig.customLogoUri,
-                    contentDescription = if (isBangla) "স্কুল লোগো" else "School emblem",
-                    contentScale = ContentScale.Crop,
-                    modifier = emblemModifier
-                )
-            } else {
-                Image(
-                    painter = painterResource(id = R.drawable.img_school_icon_fg),
-                    contentDescription = if (isBangla) "স্কুল লোগো" else "School emblem",
-                    contentScale = ContentScale.Crop,
-                    modifier = emblemModifier
-                )
-            }
+            com.example.util.SchoolLogoImage(
+                logoUri = schoolConfig.customLogoUri,
+                codePrefix = schoolConfig.schoolCodePrefix,
+                contentDescription = if (isBangla) "স্কুল লোগো" else "School emblem",
+                contentScale = ContentScale.Crop,
+                modifier = emblemModifier
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 

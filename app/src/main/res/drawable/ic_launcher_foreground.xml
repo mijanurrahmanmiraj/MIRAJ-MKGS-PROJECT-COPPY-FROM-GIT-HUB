@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_school_icon_fg"
+        android:drawable="@drawable/img_miraj_hub_logo"
         android:gravity="center" />
 </layer-list>

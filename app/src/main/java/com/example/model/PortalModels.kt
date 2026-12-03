@@ -9,6 +9,11 @@ val ALL_SCHOOL_CLASSES: List<String> = listOf(
     "Class 6", "Class 7", "Class 8", "Class 9", "Class 10"
 )
 
+val PRIMARY_KINDERGARTEN_CLASSES: List<String> = listOf(
+    "Play", "KG",
+    "Class 1", "Class 2", "Class 3", "Class 4", "Class 5"
+)
+
 val ADMISSION_ELIGIBLE_CLASSES: List<String> = listOf(
     "Play", "KG",
     "Class 1", "Class 2", "Class 3", "Class 4", "Class 5",
@@ -263,8 +268,32 @@ data class SchoolProfileConfig(
     val bkashNumber: String = MobilePaymentMethod.BKASH.merchantNumber,
     val nagadNumber: String = MobilePaymentMethod.NAGAD.merchantNumber,
     val rocketNumber: String = MobilePaymentMethod.ROCKET.merchantNumber,
-    val customLogoUri: String? = null
+    val customLogoUri: String? = null,
+    val supportedClasses: List<String> = ALL_SCHOOL_CLASSES
 ) {
+    val effectiveClasses: List<String>
+        get() = supportedClasses.filter { it in ALL_SCHOOL_CLASSES }.ifEmpty { ALL_SCHOOL_CLASSES }
+
+    val effectiveAdmissionClasses: List<String>
+        get() = effectiveClasses.filter { it in ADMISSION_ELIGIBLE_CLASSES }.ifEmpty { effectiveClasses }
+
+    val hasClass9Groups: Boolean
+        get() = "Class 9" in effectiveClasses
+
+    val classRangeLabelBn: String
+        get() = when {
+            effectiveClasses == PRIMARY_KINDERGARTEN_CLASSES -> "Play – ৫ম শ্রেণি"
+            "Class 10" in effectiveClasses -> "Play – ১০ম শ্রেণি"
+            else -> "${effectiveClasses.first()} – ${effectiveClasses.last()}"
+        }
+
+    val classRangeLabelEn: String
+        get() = when {
+            effectiveClasses == PRIMARY_KINDERGARTEN_CLASSES -> "Play – Class 5"
+            "Class 10" in effectiveClasses -> "Play – Class 10"
+            else -> "${effectiveClasses.first()} – ${effectiveClasses.last()}"
+        }
+
     val safeCodePrefix: String
         get() = schoolCodePrefix
             .uppercase()
