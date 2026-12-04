@@ -1,0 +1,84 @@
+{
+  "project_info": {
+    "project_number": "1035859382781",
+    "project_id": "miraj-cse",
+    "storage_bucket": "miraj-cse.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1035859382781:android:e885db664bea0b885e8994",
+        "android_client_info": {
+          "package_name": "com.aistudio.mogolbasaportal.krmqvx"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1035859382781-d2kj2ovov8ualok241uppcnamj30pftr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.mogolbasaportal.krmqvx",
+            "certificate_hash": "04d6f97018114bdd204d923cb29ba6c6067baa9a"
+          }
+        },
+        {
+          "client_id": "1035859382781-drbppg41censvemi746poi5jqk5htvrm.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.mogolbasaportal.krmqvx",
+            "certificate_hash": "c49a1d009f7cf50694fd630cef4a7965d2b08ba5"
+          }
+        },
+        {
+          "client_id": "1035859382781-lbh461ajs7il4lc86e92t8qodsbmkda3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8DQEast4cv5Oqt385PD0ChFi7kjd5pnE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1035859382781-lbh461ajs7il4lc86e92t8qodsbmkda3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1035859382781:android:57a0d0ec01eee7135e8994",
+        "android_client_info": {
+          "package_name": "com.mirajschoolproject.miracseappsproject"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1035859382781-lbh461ajs7il4lc86e92t8qodsbmkda3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8DQEast4cv5Oqt385PD0ChFi7kjd5pnE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1035859382781-lbh461ajs7il4lc86e92t8qodsbmkda3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
