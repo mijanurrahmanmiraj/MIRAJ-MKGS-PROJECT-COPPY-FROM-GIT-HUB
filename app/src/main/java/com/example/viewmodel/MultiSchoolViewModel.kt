@@ -76,21 +76,93 @@ data class MultiSchoolUiState(
 
 class MultiSchoolViewModel(
     private val fileStore: MultiSchoolFileStore,
-    @Suppress("unused") private val repository: MultiSchoolRepository? = null,
-    @Suppress("unused") private val firebaseUser: FirebaseUser? = null
+    private val repository: MultiSchoolRepository? = null,
+    private val firebaseUser: FirebaseUser? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         MultiSchoolUiState(
-            registeredSchoolCount = fileStore.getSchoolCount(),
-            publicSchools = fileStore.listActivePublicSchools(),
-            apkTargets = fileStore.listAppBuildTargets(null)
+            isResolvingUser = fileStore.isCloudBacked,
+            registeredSchoolCount = if (fileStore.isCloudBacked) 0 else fileStore.getSchoolCount(),
+            publicSchools = if (fileStore.isCloudBacked) emptyList() else fileStore.listActivePublicSchools(),
+            apkTargets = if (fileStore.isCloudBacked) emptyList() else fileStore.listAppBuildTargets(null)
         )
     )
     val uiState: StateFlow<MultiSchoolUiState> = _uiState.asStateFlow()
 
     init {
-        loadDefaultPublicSchoolWorkspace()
+        if (fileStore.isCloudBacked) {
+            observeCloudUpdates()
+            hydrateCloudWorkspace()
+        } else {
+            loadDefaultPublicSchoolWorkspace()
+        }
+    }
+
+    fun ensureCloudSessionActive() {
+        if (fileStore.isCloudBacked && !fileStore.isCloudSyncAttached() && !_uiState.value.isResolvingUser) {
+            hydrateCloudWorkspace()
+        }
+    }
+
+    fun pauseCloudSync() {
+        fileStore.pauseCloudSync()
+    }
+
+    fun retryCloudHydration() {
+        if (fileStore.isCloudBacked) {
+            hydrateCloudWorkspace()
+        } else {
+            loadDefaultPublicSchoolWorkspace(preferredSchoolId = _uiState.value.selectedSchoolId)
+        }
+    }
+
+    private fun hydrateCloudWorkspace() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isResolvingUser = true, errorMessage = null) }
+            val hydrateResult = fileStore.hydrateFromCloud()
+            val user = firebaseUser
+            if (user != null && repository != null) {
+                runCatching { repository.ensureUserAndResolveRole(user) }
+            }
+            hydrateResult.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isResolvingUser = false,
+                        errorMessage = err.localizedMessage ?: "Failed to load data from Firebase."
+                    )
+                }
+                return@launch
+            }
+            _uiState.update { it.copy(isResolvingUser = false) }
+            val session = _uiState.value.currentUser
+            if (session != null && session.role != AppRole.USER) {
+                reloadSessionWorkspace(session, preferredSchoolId = _uiState.value.selectedSchoolId)
+            } else {
+                loadDefaultPublicSchoolWorkspace(preferredSchoolId = _uiState.value.selectedSchoolId)
+            }
+        }
+    }
+
+    private fun observeCloudUpdates() {
+        viewModelScope.launch {
+            fileStore.cloudSyncRevision.collect {
+                val state = _uiState.value
+                val session = state.currentUser
+                if (session != null && session.role != AppRole.USER) {
+                    reloadSessionWorkspace(session, preferredSchoolId = state.selectedSchoolId)
+                } else {
+                    loadDefaultPublicSchoolWorkspace(preferredSchoolId = state.selectedSchoolId)
+                }
+            }
+        }
+        viewModelScope.launch {
+            fileStore.cloudSyncError.collect { syncErr ->
+                if (!syncErr.isNullOrBlank()) {
+                    _uiState.update { it.copy(errorMessage = syncErr) }
+                }
+            }
+        }
     }
 
     fun toggleLanguage() {
@@ -102,6 +174,7 @@ class MultiSchoolViewModel(
     }
 
     fun clearMessages() {
+        fileStore.clearCloudSyncError()
         _uiState.update { it.copy(errorMessage = null, statusMessage = null) }
     }
 
@@ -962,5 +1035,10 @@ class MultiSchoolViewModel(
             fileStore.loadPublicSchoolWorkspace(target.schoolId).getOrNull()
         }
         return SchoolDataExporter.buildStandaloneApkBuildConfig(target, school, ws)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        fileStore.close()
     }
 }

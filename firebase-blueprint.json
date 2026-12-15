@@ -208,12 +208,39 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WorkspaceDoc": {
+      "title": "WorkspaceDoc",
+      "description": "Structured multi-school workspace document stored natively in Firestore per authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "docType": { "type": "string", "enum": ["schools_index", "hub_manifest", "school_workspace", "migration_flag"] },
+        "path": { "type": "string" },
+        "payload": { "type": "object" },
+        "sizeBytes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "docType",
+        "path",
+        "payload",
+        "sizeBytes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/MultiSchoolUser" },
       "description": "Authenticated user document storing role and schoolId isolation."
+    },
+    "/users/{uid}/workspace_docs/{docId}": {
+      "schema": { "$ref": "#/entities/WorkspaceDoc" },
+      "description": "User-scoped multi-school index, hub manifest, and per-school workspace documents."
     },
     "/role_assignments/{assignmentId}": {
       "schema": { "$ref": "#/entities/RoleAssignment" },

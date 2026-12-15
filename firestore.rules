@@ -216,6 +216,16 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidWorkspaceDoc(data, uid) {
+      return data.userId == uid &&
+        data.docType in ['schools_index', 'hub_manifest', 'school_workspace', 'migration_flag'] &&
+        data.path is string && data.path.size() >= 1 && data.path.size() <= 160 &&
+        data.payload is map &&
+        data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 1000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // 1. User Profiles & Role Binding (/users/{uid})
     match /users/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (
@@ -319,6 +329,46 @@ service cloud.firestore {
         );
 
       allow delete: if isMasterAdmin() && isValidId(uid);
+
+      // 1a. User-Scoped Cloud Workspace Docs (/users/{uid}/workspace_docs/{docId})
+      match /workspace_docs/{docId} {
+        allow get: if isSignedIn() &&
+          isValidId(uid) &&
+          isValidId(docId) &&
+          request.auth.uid == uid;
+
+        allow list: if isSignedIn() &&
+          isValidId(uid) &&
+          request.auth.uid == uid;
+
+        allow create: if isSignedIn() &&
+          isValidId(uid) &&
+          isValidId(docId) &&
+          request.auth.uid == uid &&
+          incoming().keys().hasAll([
+            'userId', 'docType', 'path', 'payload', 'sizeBytes', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'docType', 'path', 'payload', 'sizeBytes', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidWorkspaceDoc(incoming(), uid);
+
+        allow update: if isSignedIn() &&
+          isValidId(uid) &&
+          isValidId(docId) &&
+          request.auth.uid == uid &&
+          isValidWorkspaceDoc(incoming(), uid) &&
+          incoming().userId == existing().userId &&
+          incoming().docType == existing().docType &&
+          incoming().path == existing().path &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'sizeBytes', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+          isValidId(uid) &&
+          isValidId(docId) &&
+          request.auth.uid == uid;
+      }
     }
 
     // 2. Email Role Assignments (/role_assignments/{assignmentId})

@@ -563,3 +563,98 @@ test("General User sees only own school published notices/records and cannot vie
   await assertFails(userADb.collection("schools").doc("sch_alpha").collection("students").doc("st_a1").delete());
   await assertFails(userADb.collection("schools").doc("sch_alpha").collection("notices").doc("nt_a_pub").delete());
 });
+
+test("User-scoped cloud workspace_docs: owner CRUD succeeds, cross-user and invalid payloads fail", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const userADb = testEnv.authenticatedContext(USER_A_UID, { email: USER_A_EMAIL, email_verified: true }).firestore();
+  const userBDb = testEnv.authenticatedContext(USER_B_UID, { email: USER_B_EMAIL, email_verified: true }).firestore();
+  const ts = pastTime(5000);
+
+  const validIndexPayload = {
+    userId: USER_A_UID,
+    docType: "schools_index",
+    path: "schools_index.json",
+    payload: {
+      schools: [{ schoolId: "sch_mkghs", schoolName: "Mogoal Basha K.G School" }],
+      credentials: [],
+    },
+    sizeBytes: 128,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Unauthenticated cannot read or write
+  await assertFails(unauthDb.collection("users").doc(USER_A_UID).collection("workspace_docs").get());
+  await assertFails(
+    unauthDb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").set(validIndexPayload)
+  );
+
+  // Owner create, list, get, update succeed
+  await assertSucceeds(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").set(validIndexPayload)
+  );
+  await assertSucceeds(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").get()
+  );
+  await assertSucceeds(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").get()
+  );
+  await assertSucceeds(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").update({
+      payload: {
+        schools: [
+          { schoolId: "sch_mkghs", schoolName: "Mogoal Basha K.G School" },
+          { schoolId: "sch_progoti", schoolName: "Progoti Model School" },
+        ],
+        credentials: [],
+      },
+      sizeBytes: 256,
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  // Cross-user read, list, create, update, delete MUST fail
+  await assertFails(userBDb.collection("users").doc(USER_A_UID).collection("workspace_docs").get());
+  await assertFails(userBDb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").get());
+  await assertFails(
+    userBDb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").update({
+      payload: { hijacked: true },
+      sizeBytes: 20,
+      updatedAt: pastTime(500),
+    })
+  );
+  await assertFails(userBDb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").delete());
+
+  // Invalid payloads MUST fail (tampered future timestamp, immutable createdAt change, ghost key, invalid docType)
+  await assertFails(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("bad_ts").set({
+      ...validIndexPayload,
+      createdAt: new Date(Date.now() + 60000),
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+  await assertFails(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").update({
+      createdAt: pastTime(200),
+      updatedAt: pastTime(200),
+    })
+  );
+  await assertFails(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("bad_type").set({
+      ...validIndexPayload,
+      docType: "unknown_type",
+    })
+  );
+  await assertFails(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("ghost_key").set({
+      ...validIndexPayload,
+      isAdmin: true,
+    })
+  );
+
+  // Owner delete succeeds
+  await assertSucceeds(
+    userADb.collection("users").doc(USER_A_UID).collection("workspace_docs").doc("schools_index").delete()
+  );
+});
+

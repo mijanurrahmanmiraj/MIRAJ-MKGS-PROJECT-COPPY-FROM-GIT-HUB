@@ -22,12 +22,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.MultiSchoolFileStore
+import com.example.data.MultiSchoolRepository
 import com.example.data.PasswordHasher
 import com.example.model.APP_VERSION
 import com.example.model.ActiveModal
@@ -47,6 +49,9 @@ import com.example.util.PdfDocumentManager
 import com.example.util.SchoolAppLauncherManager
 import com.example.viewmodel.MultiSchoolViewModel
 import com.example.viewmodel.PortalViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -124,124 +129,185 @@ fun AppNavigation(
         return
     }
 
-    val multiSchoolViewModel: MultiSchoolViewModel = viewModel(
-        factory = viewModelFactory {
-            initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                MultiSchoolViewModel(
-                    fileStore = MultiSchoolFileStore(app)
-                )
-            }
-        }
-    )
-    val portalViewModel: PortalViewModel = viewModel()
-    val msState by multiSchoolViewModel.uiState.collectAsStateWithLifecycle()
-    val portalUiState by portalViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val activeFirebaseUser by remember { Firebase.auth.authStateFlow() }
+        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
-    LaunchedEffect(launchedSchoolId, launchedSingleSchoolLock) {
-        if (launchedSchoolId.isNotBlank()) {
-            multiSchoolViewModel.applyLaunchedSchoolIntent(
-                schoolId = launchedSchoolId,
-                singleSchoolLock = launchedSingleSchoolLock
-            )
-            if (launchedSingleSchoolLock) {
-                showMultiSchoolWorkspace = false
-            }
-        }
-    }
-
-    val activeWorkspace = msState.activeWorkspace
-    LaunchedEffect(
-        activeWorkspace?.school?.schoolId,
-        msState.workspaceVersion,
-        msState.currentUser?.userId,
-        msState.role
-    ) {
-        if (activeWorkspace != null) {
-            portalViewModel.bindToIsolatedSchool(
-                workspace = activeWorkspace,
-                sessionUser = msState.currentUser,
-                effectiveRole = msState.role,
-                isBangla = msState.isBangla,
-                isDarkTheme = msState.isDarkTheme,
-                onPersist = { schoolId, bundle ->
-                    multiSchoolViewModel.persistActiveSchoolAcademicBundle(schoolId, bundle)
-                }
-            )
-        }
-    }
-
-    LaunchedEffect(msState.isBangla, msState.isDarkTheme) {
-        portalViewModel.syncExternalPreferences(msState.isBangla, msState.isDarkTheme)
-    }
-
-    if (showMultiSchoolWorkspace) {
-        SchoolPortalTheme(
-            darkTheme = msState.isDarkTheme,
-            isBangla = msState.isBangla
-        ) {
-            MultiSchoolPortalShell(
-                uiState = msState,
-                viewModel = multiSchoolViewModel,
-                portalUiState = portalUiState,
-                portalViewModel = portalViewModel,
+    val activeUid = activeFirebaseUser?.uid
+    if (activeUid.isNullOrBlank()) {
+        SchoolPortalTheme(darkTheme = false, isBangla = lockScreenBangla) {
+            GoogleAuthGateScreen(
+                onAuthSuccess = {},
                 onLockApp = {
                     lockErrorMessage = null
                     isAppUnlocked = false
                 },
-                onSignOut = {
+                onBackToApp = null,
+                schoolConfig = SchoolProfileConfig(
+                    schoolFullNameBn = "miraj cse multiple apps project",
+                    schoolFullNameEn = "miraj cse multiple apps project",
+                    customLogoUri = com.example.util.SchoolVisualResources.URI_MIRAJ_HUB_LOGO
+                )
+            )
+        }
+        return
+    }
+
+    key(activeUid) {
+        val multiSchoolViewModel: MultiSchoolViewModel = viewModel(
+            key = "multi_school_vm_$activeUid",
+            factory = viewModelFactory {
+                initializer {
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    val db = FirebaseFirestore.getInstance(
+                        app.getString(R.string.firestore_database_id)
+                    )
+                    MultiSchoolViewModel(
+                        fileStore = MultiSchoolFileStore(db = db, userId = activeUid),
+                        repository = MultiSchoolRepository(db = db),
+                        firebaseUser = activeFirebaseUser
+                    )
+                }
+            }
+        )
+        val portalViewModel: PortalViewModel = viewModel(
+            key = "portal_vm_$activeUid",
+            factory = viewModelFactory {
+                initializer {
+                    PortalViewModel(
+                        currentGoogleUid = activeUid,
+                        currentGoogleEmail = activeFirebaseUser?.email
+                    )
+                }
+            }
+        )
+        val msState by multiSchoolViewModel.uiState.collectAsStateWithLifecycle()
+        val portalUiState by portalViewModel.uiState.collectAsStateWithLifecycle()
+
+        val performGoogleSignOut: () -> Unit = {
+            multiSchoolViewModel.pauseCloudSync()
+            signOutFromGoogle(
+                credentialManager = credentialManager,
+                scope = scope,
+                onSignOutComplete = {
                     multiSchoolViewModel.signOutRoleSession()
                     portalViewModel.logout()
-                },
-                onSwitchToCampusPortal = {
-                    showMultiSchoolWorkspace = false
                 }
             )
         }
-    } else {
-        val availableSwitchSchools = if (msState.isMasterAdmin) msState.schools else msState.publicSchools
-        val canSwitchCampusSchool = msState.canUserSelectSchool &&
-            msState.lockedShortcutSchoolId.isNullOrBlank() &&
-            availableSwitchSchools.isNotEmpty()
-        SchoolPortalApp(
-            viewModel = portalViewModel,
-            skipInnerLockGate = true,
-            onLockApp = {
-                lockErrorMessage = null
-                isAppUnlocked = false
-            },
-            onOpenMultiSchoolCloud = {
-                showMultiSchoolWorkspace = true
-            },
-            canSwitchSchool = canSwitchCampusSchool,
-            onOpenSchoolPicker = {
-                showCampusSchoolPicker = true
-            },
-            onGoogleSignOut = {}
-        )
 
-        if (showCampusSchoolPicker && canSwitchCampusSchool) {
+        LaunchedEffect(activeUid) {
+            multiSchoolViewModel.ensureCloudSessionActive()
+        }
+
+        LaunchedEffect(launchedSchoolId, launchedSingleSchoolLock) {
+            if (launchedSchoolId.isNotBlank()) {
+                multiSchoolViewModel.applyLaunchedSchoolIntent(
+                    schoolId = launchedSchoolId,
+                    singleSchoolLock = launchedSingleSchoolLock
+                )
+                if (launchedSingleSchoolLock) {
+                    showMultiSchoolWorkspace = false
+                }
+            }
+        }
+
+        val activeWorkspace = msState.activeWorkspace
+        LaunchedEffect(
+            activeWorkspace?.school?.schoolId,
+            msState.workspaceVersion,
+            msState.currentUser?.userId,
+            msState.role
+        ) {
+            if (activeWorkspace != null) {
+                portalViewModel.bindToIsolatedSchool(
+                    workspace = activeWorkspace,
+                    sessionUser = msState.currentUser,
+                    effectiveRole = msState.role,
+                    isBangla = msState.isBangla,
+                    isDarkTheme = msState.isDarkTheme,
+                    onPersist = { schoolId, bundle ->
+                        multiSchoolViewModel.persistActiveSchoolAcademicBundle(schoolId, bundle)
+                    }
+                )
+            }
+        }
+
+        LaunchedEffect(msState.isBangla, msState.isDarkTheme) {
+            portalViewModel.syncExternalPreferences(msState.isBangla, msState.isDarkTheme)
+        }
+
+        if (showMultiSchoolWorkspace) {
             SchoolPortalTheme(
                 darkTheme = msState.isDarkTheme,
                 isBangla = msState.isBangla
             ) {
-                PublicSchoolPickerDialog(
-                    schools = availableSwitchSchools,
-                    selectedSchoolId = msState.selectedSchoolId,
-                    isBangla = msState.isBangla,
-                    onSelectSchool = { chosenId ->
-                        if (msState.isMasterAdmin) {
-                            multiSchoolViewModel.selectSchoolAsMasterAdmin(chosenId)
-                        } else {
-                            multiSchoolViewModel.selectSchoolAsPublicUser(
-                                schoolId = chosenId,
-                                enterUserDashboard = msState.currentUser?.role == com.example.model.AppRole.USER
-                            )
-                        }
-                        showCampusSchoolPicker = false
+                MultiSchoolPortalShell(
+                    uiState = msState,
+                    viewModel = multiSchoolViewModel,
+                    portalUiState = portalUiState,
+                    portalViewModel = portalViewModel,
+                    onLockApp = {
+                        lockErrorMessage = null
+                        isAppUnlocked = false
                     },
-                    onDismiss = { showCampusSchoolPicker = false }
+                    onSignOut = {
+                        multiSchoolViewModel.signOutRoleSession()
+                        portalViewModel.logout()
+                    },
+                    onSwitchToCampusPortal = {
+                        showMultiSchoolWorkspace = false
+                    },
+                    onGoogleSignOut = performGoogleSignOut
                 )
+            }
+        } else {
+            val availableSwitchSchools = if (msState.isMasterAdmin) msState.schools else msState.publicSchools
+            val canSwitchCampusSchool = msState.canUserSelectSchool &&
+                msState.lockedShortcutSchoolId.isNullOrBlank() &&
+                availableSwitchSchools.isNotEmpty()
+            SchoolPortalApp(
+                viewModel = portalViewModel,
+                skipInnerLockGate = true,
+                onLockApp = {
+                    lockErrorMessage = null
+                    isAppUnlocked = false
+                },
+                onOpenMultiSchoolCloud = {
+                    showMultiSchoolWorkspace = true
+                },
+                canSwitchSchool = canSwitchCampusSchool,
+                onOpenSchoolPicker = {
+                    showCampusSchoolPicker = true
+                },
+                onGoogleSignOut = performGoogleSignOut
+            )
+
+            if (showCampusSchoolPicker && canSwitchCampusSchool) {
+                SchoolPortalTheme(
+                    darkTheme = msState.isDarkTheme,
+                    isBangla = msState.isBangla
+                ) {
+                    PublicSchoolPickerDialog(
+                        schools = availableSwitchSchools,
+                        selectedSchoolId = msState.selectedSchoolId,
+                        isBangla = msState.isBangla,
+                        onSelectSchool = { chosenId ->
+                            if (msState.isMasterAdmin) {
+                                multiSchoolViewModel.selectSchoolAsMasterAdmin(chosenId)
+                            } else {
+                                multiSchoolViewModel.selectSchoolAsPublicUser(
+                                    schoolId = chosenId,
+                                    enterUserDashboard = msState.currentUser?.role == com.example.model.AppRole.USER
+                                )
+                            }
+                            showCampusSchoolPicker = false
+                        },
+                        onDismiss = { showCampusSchoolPicker = false }
+                    )
+                }
             }
         }
     }

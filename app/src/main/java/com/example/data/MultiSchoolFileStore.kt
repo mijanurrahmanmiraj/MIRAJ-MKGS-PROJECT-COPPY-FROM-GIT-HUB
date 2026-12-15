@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import com.example.R
 import com.example.model.ALL_SCHOOL_CLASSES
 import com.example.model.AcademicEventItem
 import com.example.model.AdminPanelTier
@@ -35,7 +36,11 @@ import com.example.model.StudentResultItem
 import com.example.model.SubjectMark
 import com.example.model.SyllabusItem
 import com.example.model.TeacherItem
-import java.io.File
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import java.util.UUID
 
 interface FileStorageBackend {
@@ -44,40 +49,6 @@ interface FileStorageBackend {
     fun delete(relativePath: String): Boolean
     fun exists(relativePath: String): Boolean
     fun fileSize(relativePath: String): Long
-}
-
-class AndroidInternalFileBackend(private val rootDir: File) : FileStorageBackend {
-    init {
-        if (!rootDir.exists()) rootDir.mkdirs()
-    }
-
-    private fun resolveSafe(relativePath: String): File {
-        val clean = relativePath.trimStart('/').replace("..", "")
-        return File(rootDir, clean)
-    }
-
-    override fun readText(relativePath: String): String? {
-        val file = resolveSafe(relativePath)
-        return if (file.exists() && file.isFile) file.readText(Charsets.UTF_8) else null
-    }
-
-    override fun writeText(relativePath: String, content: String) {
-        val file = resolveSafe(relativePath)
-        file.parentFile?.let { if (!it.exists()) it.mkdirs() }
-        file.writeText(content, Charsets.UTF_8)
-    }
-
-    override fun delete(relativePath: String): Boolean {
-        val file = resolveSafe(relativePath)
-        return if (file.exists()) file.delete() else false
-    }
-
-    override fun exists(relativePath: String): Boolean = resolveSafe(relativePath).exists()
-
-    override fun fileSize(relativePath: String): Long {
-        val file = resolveSafe(relativePath)
-        return if (file.exists() && file.isFile) file.length() else 0L
-    }
 }
 
 class InMemoryFileBackend : FileStorageBackend {
@@ -105,24 +76,67 @@ private data class SchoolsIndexDocument(
 )
 
 /**
- * Isolated per-school file storage engine.
- * - Platform directory & hashed credential index: `schools_index.json`
- * - Separate isolated data file per school: `schools/school_<schoolId>.json`
- * Enforces strict role & schoolId isolation on every read/write operation.
+ * Isolated per-school Firebase cloud storage engine.
+ * - Platform directory & hashed credential index: `schools_index`
+ * - Separate isolated data document per school: `school_<schoolId>`
+ * Persists directly to Cloud Firestore (`users/{uid}/workspace_docs`) with real-time snapshot sync.
  */
 class MultiSchoolFileStore(
-    private val backend: FileStorageBackend
+    private val backend: FileStorageBackend,
+    autoInitialize: Boolean = backend !is FirestoreFileBackend
 ) {
-    constructor(context: Context) : this(
-        AndroidInternalFileBackend(File(context.applicationContext.filesDir, "miraj_multi_school"))
+    constructor(db: FirebaseFirestore, userId: String) : this(
+        backend = FirestoreFileBackend(db = db, userId = userId),
+        autoInitialize = false
+    )
+
+    constructor(context: Context, userId: String) : this(
+        db = FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        ),
+        userId = userId
     )
 
     private val lock = Any()
 
+    val isCloudBacked: Boolean get() = backend is FirestoreFileBackend
+
+    val cloudSyncRevision: Flow<Long>
+        get() = (backend as? FirestoreFileBackend)?.cloudRevision ?: emptyFlow()
+
+    val cloudSyncError: StateFlow<String?>
+        get() = (backend as? FirestoreFileBackend)?.syncError ?: MutableStateFlow(null)
+
     init {
-        synchronized(lock) {
-            ensureInitialized()
+        if (autoInitialize) {
+            synchronized(lock) {
+                ensureInitialized()
+            }
         }
+    }
+
+    suspend fun hydrateFromCloud(): Result<Unit> {
+        val firestoreBackend = backend as? FirestoreFileBackend ?: return Result.success(Unit)
+        return firestoreBackend.hydrate {
+            synchronized(lock) {
+                ensureInitialized()
+            }
+        }
+    }
+
+    fun isCloudSyncAttached(): Boolean =
+        (backend as? FirestoreFileBackend)?.isSyncAttached() == true
+
+    fun pauseCloudSync() {
+        (backend as? FirestoreFileBackend)?.pauseSync()
+    }
+
+    fun clearCloudSyncError() {
+        (backend as? FirestoreFileBackend)?.clearSyncError()
+    }
+
+    fun close() {
+        (backend as? FirestoreFileBackend)?.close()
     }
 
     private fun schoolFilePath(schoolId: String): String = "schools/school_${schoolId}.json"
@@ -3174,7 +3188,7 @@ class MultiSchoolFileStore(
     }
 }
 
-private object SimpleJson {
+internal object SimpleJson {
     fun parseObject(input: String): Map<String, Any?> {
         val parser = Parser(input)
         val value = parser.readValue()

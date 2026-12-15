@@ -121,7 +121,8 @@ fun MultiSchoolPortalShell(
     portalViewModel: PortalViewModel,
     onLockApp: () -> Unit,
     onSignOut: () -> Unit,
-    onSwitchToCampusPortal: (() -> Unit)? = null
+    onSwitchToCampusPortal: (() -> Unit)? = null,
+    onGoogleSignOut: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -444,11 +445,40 @@ fun MultiSchoolPortalShell(
 
     val currentUser = uiState.currentUser
     if (currentUser == null) {
+        if (uiState.isResolvingUser) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .systemBarsPadding(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(24.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.testTag("cloud_loading_indicator"))
+                    Text(
+                        text = if (isBangla) {
+                            "Firebase থেকে স্কুলের ডেটা লোড হচ্ছে..."
+                        } else {
+                            "Loading school data from Firebase..."
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+            return
+        }
         MultiSchoolRoleLoginScreen(
             uiState = uiState,
             onToggleLanguage = { viewModel.toggleLanguage() },
             onToggleTheme = { viewModel.toggleTheme() },
             onClearError = { viewModel.clearPanelAuthError() },
+            onClearSyncError = { viewModel.clearMessages() },
             onSelectSchoolForUserPortal = { schoolId ->
                 viewModel.selectSchoolAsPublicUser(schoolId, enterUserDashboard = true)
             },
@@ -460,7 +490,8 @@ fun MultiSchoolPortalShell(
                 viewModel.authenticateAdminPanel(tier, userId, password)
             },
             onLockApp = onLockApp,
-            onSwitchToCampusPortal = onSwitchToCampusPortal
+            onSwitchToCampusPortal = onSwitchToCampusPortal,
+            onGoogleSignOut = onGoogleSignOut
         )
         return
     }
@@ -1268,14 +1299,17 @@ private fun MultiSchoolRoleLoginScreen(
     onToggleLanguage: () -> Unit,
     onToggleTheme: () -> Unit,
     onClearError: () -> Unit,
+    onClearSyncError: () -> Unit = {},
     onSelectSchoolForUserPortal: (String) -> Unit,
     onSelectSchoolForCampusView: (String) -> Unit,
     onAuthenticate: (AdminPanelTier, String, String) -> Result<*>,
     onLockApp: () -> Unit,
-    onSwitchToCampusPortal: (() -> Unit)?
+    onSwitchToCampusPortal: (() -> Unit)?,
+    onGoogleSignOut: (() -> Unit)? = null
 ) {
     val ext = LocalPortalColors.current
     val isBangla = uiState.isBangla
+    val loginSnackbarHostState = remember { SnackbarHostState() }
     var showStaffLoginTab by remember { mutableStateOf(false) }
     var schoolSearchQuery by remember { mutableStateOf("") }
     var highlightedSchoolId by remember(uiState.selectedSchoolId, uiState.publicSchools) {
@@ -1290,6 +1324,14 @@ private fun MultiSchoolRoleLoginScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
+    LaunchedEffect(uiState.errorMessage) {
+        val msg = uiState.errorMessage
+        if (!msg.isNullOrBlank()) {
+            loginSnackbarHostState.showSnackbar(msg)
+            onClearSyncError()
+        }
+    }
+
     val filteredPublicSchools = remember(uiState.publicSchools, schoolSearchQuery) {
         val q = schoolSearchQuery.trim()
         if (q.isEmpty()) {
@@ -1300,7 +1342,8 @@ private fun MultiSchoolRoleLoginScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(loginSnackbarHostState) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -1376,6 +1419,18 @@ private fun MultiSchoolRoleLoginScreen(
                             contentDescription = "Lock App",
                             tint = Color.White
                         )
+                    }
+                    if (onGoogleSignOut != null) {
+                        IconButton(
+                            onClick = onGoogleSignOut,
+                            modifier = Modifier.testTag("login_google_sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = if (isBangla) "গুগল সাইন আউট" else "Sign out of Google",
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
             }

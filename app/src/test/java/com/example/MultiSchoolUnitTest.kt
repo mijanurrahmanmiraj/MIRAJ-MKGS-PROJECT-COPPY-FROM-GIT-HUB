@@ -1203,5 +1203,46 @@ class MultiSchoolUnitTest {
         assertEquals("sch_mkghs", recoveredPublic.first().schoolId)
         assertTrue(recoveredStore.authenticate("porichalok2000", "56832006", AdminPanelTier.PANEL_1_DIRECTOR).isSuccess)
     }
+
+    @Test
+    fun `firestore payload codec round trips complex school json and bangla text into native maps and lists`() {
+        val memory = InMemoryFileBackend()
+        val store = MultiSchoolFileStore(memory)
+        val master = store.authenticate("mirajcse24-25", "56832006", AdminPanelTier.MASTER_ADMIN).getOrThrow()
+
+        // Verify path -> docId mapping produces Firestore-safe IDs
+        val (idxDocId, idxType) = com.example.data.FirestorePayloadCodec.pathToDocIdAndType("schools_index.json")
+        assertEquals("schools_index", idxDocId)
+        assertEquals("schools_index", idxType)
+
+        val (hubDocId, hubType) = com.example.data.FirestorePayloadCodec.pathToDocIdAndType(MultiSchoolFileStore.HUB_FILE_PATH)
+        assertEquals("hub_manifest", hubDocId)
+        assertEquals("hub_manifest", hubType)
+
+        val (medhaDocId, medhaType) = com.example.data.FirestorePayloadCodec.pathToDocIdAndType("schools/school_sch_medha_bikash.json")
+        assertEquals("school_sch_medha_bikash", medhaDocId)
+        assertEquals("school_workspace", medhaType)
+        assertTrue(Regex("^[a-zA-Z0-9_\\-]+$").matches(medhaDocId))
+
+        // Encode all InMemoryFileBackend files through FirestorePayloadCodec and decode into a clean backend
+        val roundTrippedBackend = InMemoryFileBackend()
+        memory.allPaths().forEach { path ->
+            val raw = memory.readText(path)!!
+            val (_, docType) = com.example.data.FirestorePayloadCodec.pathToDocIdAndType(path)
+            val payloadMap = com.example.data.FirestorePayloadCodec.encodeToFirestorePayload(docType, raw)
+            assertFalse("Firestore payload map must not contain raw JSON blobs", payloadMap.containsKey("rawJson"))
+            val decoded = com.example.data.FirestorePayloadCodec.decodeFromFirestorePayload(docType, payloadMap)
+            roundTrippedBackend.writeText(path, decoded)
+        }
+
+        val restoredStore = MultiSchoolFileStore(roundTrippedBackend, autoInitialize = false)
+        val restoredSchools = restoredStore.listActivePublicSchools()
+        assertEquals(3, restoredSchools.size)
+        val restoredMedha = restoredStore.loadSchoolWorkspace(master, "sch_medha_bikash").getOrThrow()
+        assertTrue(restoredMedha.school.schoolName.contains("মেধা বিকাশ মডেল স্কুল"))
+        assertEquals("483463", restoredMedha.school.schoolCode)
+        assertTrue(restoredMedha.academicBundle.results.isNotEmpty())
+        assertTrue(restoredStore.authenticate("porichalok2000", "56832006", AdminPanelTier.PANEL_1_DIRECTOR).isSuccess)
+    }
 }
 
